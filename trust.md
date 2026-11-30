@@ -48,6 +48,11 @@
   (never `-fdx`). `make optim`: configure+build v1.9.8 = 1h04 on 24 cores; ICoCo fails (no SWIG) -> make rc=2 but
   `exec/TRUST_mpi_opt` is fine.
 - Never push to `next`. Branches are pushed to gitlab.com under `rbs/`.
+- Pushing needs `module load git-lfs/3.7.1` too (the LFS pre-push hook fails without it). To commit a single-file
+  bench branch without touching the checkout (local Jean-Zay patches): `GIT_INDEX_FILE=tmp git read-tree BASE`,
+  `git hash-object -w FILE`, `git update-index --cacheinfo MODE,BLOB,PATH`, `write-tree`, `commit-tree -p BASE`.
+- A per-level option set tuned on the BENCH mesh may not fit the default (coarse) mesh of the same .data: run the
+  coarse case too and compare its .lml with the reference (`compare_lata ref.lml new.lml`).
 
 ## Running a TRUST case directly inside a job
 - Instead of `trust` (which sbatch-submits each case on GPU builds): `source env_TRUST.sh; $exec_opt CASE` in the case dir;

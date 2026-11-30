@@ -1,7 +1,8 @@
 # solver-market-agentic: tooling for an agent that picks and tunes GPU AMG (MueLu / BoomerAMG / GAMG)
 
 - Repo: `git@github.com:rbourgeois33/solver-market-agentic.git`, clone at `$WORK/solver-market-agentic`.
-  Design agreed with me: `docs/design.md` (read it first). Work branch `phase1`.
+  Design agreed with me: `docs/design.md` (read it first). Work branch `main` (2026-11-30; `phase1` and `blocks`
+  are older; GitHub default branch must be switched to main by hand: no `gh` on Jean Zay).
 - State dir `SMA_WORK=$WORK/sma-work`: `spack/` (v1.2.2), `spack-user/` (spack config+cache, NOT in HOME),
   `env/` (rendered spack env + `build_log.md`), `install/`, `view/`, `bin/` (drivers), `data/` (converted
   systems), `logs/` (job outputs + `watch.sh`). Build stage: `$SCRATCH/sma-stage`.
@@ -84,6 +85,14 @@
   GPU smoke system: `$SMA_WORK/data/jel_bous_coarse_P0P1` (11,499 rows, TRUST JEL_bous 4x4x26, split at 9000;
   not in git/HF). After an analysis change: re-analyze in a CPU job, then `sma-dataset refresh-matrix NAME`.
 - After rebuilding a driver, restart the worker (servers are long-lived and keep the old binary).
+- Driver hygiene (2026-11-30): the dispatcher restarts a driver after ANY library error (a PETSc error or a device
+  OOM left state that hung the next run 930 s, leaked GPU memory, or gave `invalid device ordinal`).
+- Invalid combinations are refused free (status `invalid` in gpu.py, evidence in gpu_support.yaml): MueLu MIS2
+  without a symmetrized graph; PETSc `pc_gamg_prolongator_filter` with aijkokkos (PETSc 3.26.1 crash in
+  MatEliminateZeros -> MatAssemblyEnd_SeqAIJKokkos; aijcusparse works). Add new ones the same way.
+- PETSc driver: `-log_view` is honoured per run (PetscLogDefaultBegin + PetscLogView into lib.log, then restart);
+  `-mat_*` options (e.g. mat_cusparse_spmv_alg) need MatSetFromOptions on a FRESH matrix (they keep their last
+  value as default, so never on the cached one).
 - `sma campaign` worker idle timeout = 600 s: a new worker job starting mid-campaign just means the agent thought
   >10 min between runs (worker log ends with "idle for 600.0 s: exiting").
 
