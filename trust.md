@@ -54,6 +54,24 @@
   the .TU file gives "Linear solver resolutions Ax=B" time per step and iterations.
 - PETSc options on top of a TRUST preconditioner: `petsc_gpu gcp { precond sa-amg { } rtol 5.e-4 impr cli { -opt val ... } }`;
   add `-options_left` to check that all options are known.
+- `AMG GCP` on VEF P0+P1 (2 pressure blocks) = PETSc CG (unpreconditioned norm, rtol relative to the initial residual)
+  + PCFIELDSPLIT additive, splits named **P0** / **P1** (strided IS, P0 rows first), one BoomerAMG per block with
+  `strong_threshold 0.1` (Solv_AMG::create_block_amg). Options of a split: `-fieldsplit_P0_...`, `-fieldsplit_P1_...`.
+- `petsc_gpu gcp { precond sa-amg { } ... }` already sets KSPCG + unpreconditioned norm + GAMG agg with 1 prolongator
+  smoothing, and the matrix/vector types aijcusparse/cuda (aijkokkos/kokkos if PETSC_USE_KOKKOS is set); `-mat_type`
+  in `cli { }` still overrides (MatSetFromOptions). Per-level `-mg_levels_<i>_...` options assume the same hierarchy as
+  the sma run (same matrix): PETSc numbers levels coarsest = 0.
+- `save_matrix_petsc_format` saves the matrix only (no RHS): sma systems built from it use rhs = ones, so iteration
+  counts compare only roughly with TRUST's (TRUST also starts from the previous solution).
+- In `.TU`, "Linear solver resolutions Ax=B" and "Average number of iteration ... per call" aggregate ALL linear
+  solves (pressure + implicit diffusion ...): per-solver iterations come from `impr` lines
+  "Convergence in N iterations for solveur_pression" in the .out (printed twice per call with AMG GCP).
+- Validation recipe (JEL_bous P0P1, 2026-11-30): BENCH.data = JEL_bous.data + check_perf.sh's sed steps (uncomment
+  Nombre_de_Noeuds 19 19 181, lml -> lata, `dt_sauv -1`; already `nb_pas_dt_max 10`); one exclusive H100 job runs
+  nsys on before/after (`nsys profile --trace=cuda,nvtx --cuda-graph-trace node`, then `nsys stats --report
+  nvtx_sum,cuda_gpu_kern_sum`), one shared job runs both with lata output then
+  `$TRUST_ROOT/exec/lata_tools/bin/compare_lata before/BENCH.lata after/BENCH.lata`.
+  Scripts: `/lustre/fsn1/projects/rech/pri/ujq29su/trust-jel-validate/run_{nsys,lata}.sh`.
 
 ## Subsection: specific work on jeanzay with trust.
 - H100 configure (in the batch job, not on login):

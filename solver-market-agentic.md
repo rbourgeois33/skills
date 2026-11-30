@@ -62,6 +62,31 @@
   (e.g. "aggregation: phase 1 algorithm" in 17.3: MIS2 is "aggregation: coloring algorithm"); keys read but
   not declared listed as `source-only`.
 
+## Blocks / fieldsplit (2026-11-29/30, all asked to me; branch `blocks`)
+- sma must stay APPLICATION-AGNOSTIC (TRUST is only the first app): no app names/logic in sma code. The analysis names
+  detected blocks b0, b1, ...; decks carry `split: {name: [start, end)}` and the agent names blocks as it likes.
+  App-specific mapping (e.g. TRUST's P0/P1) belongs to the validation step and these notes.
+- Detection (`analysis.json` -> `blocks`): change points of per-row features (nnz/row, log|diag|, row sum), gain vs the
+  whole variance, min block 2% of rows. Boundaries are APPROXIMATE (VEF P0/P1: 9027 vs true 9000; 2332825 vs 2332800):
+  the agent reads the +-32-row zoom and checks with `sma-tools split-stats SYSTEM --at ROWS`. Cross-block coupling is
+  info only, never a filter (VEF P0/P1 is strongly coupled on small meshes: 42% of off-diagonals).
+- Deck keys: PETSc = native `pc_type: fieldsplit` + `fieldsplit_<name>_*` (driver sets one strided IS per name);
+  hypre = `blocks: {name: {precond_params}}` (additive block-Jacobi, one BoomerAMG per block, offset vector views);
+  MueLu = Teko via Stratimikos ("Inverse Type" + "Inverse Factory Library", entries "Type: MueLu").
+- PETSc fieldsplit (MatCreateSubMatrix) and PCHYPRE (MatConvert_AIJ_HYPRE COO from host) are HOST SETUP steps:
+  allowed at k=0, refused at k>0.
+- PETSc block PCs (fieldsplit, bjacobi, asm) build their sub-solvers lazily in KSPSetUpOnBlocks inside the first
+  KSPSolve: the driver calls KSPSetUpOnBlocks inside the setup timer (else setup reads ~0 and the first solve pays it).
+- MueLu 17.3 refuses MIS2 aggregation unless "aggregation: symmetrize graph after dropping" is set (e.g. strong wins).
+- PETSc `-help` prints 3 line formats: `-name <v>: doc` (types), `-name: <v>: doc` (numbers), `-name: <v> doc`
+  (enums/bools). The catalogue parser missed the 3rd until 2026-11-30 (545 -> 1159 options).
+- Tests: `pytest` from `pip install --target $SMA_WORK/pylib` (PYTHONPATH set by env.sh: source it first).
+  GPU smoke system: `$SMA_WORK/data/jel_bous_coarse_P0P1` (11,499 rows, TRUST JEL_bous 4x4x26, split at 9000;
+  not in git/HF). After an analysis change: re-analyze in a CPU job, then `sma-dataset refresh-matrix NAME`.
+- After rebuilding a driver, restart the worker (servers are long-lived and keep the old binary).
+- `sma campaign` worker idle timeout = 600 s: a new worker job starting mid-campaign just means the agent thought
+  >10 min between runs (worker log ends with "idle for 600.0 s: exiting").
+
 ## Spack on Jean Zay (learned the hard way)
 - BUILD the GPU libs ON AN H100 NODE (`machines/jean-zay/build_libs_gpu.slurm`): configure test programs linking CUDA
   cannot run on compil_h100 (no libcuda) -> PETSc silently assumed 64-bit BLAS indices -> GAMG crash in LAPACKgeqrf.
@@ -69,6 +94,12 @@
 - spack-built OpenBLAS 0.3.33 .so had a misaligned LOAD segment (glibc refuses it): BLAS = netlib-lapack.
 - Installed drivers need RPATH (`CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON`), and a clean CMake build dir after any env
   rebuild (cached HYPRE_DIR/Trilinos_DIR point to old hashes). Linking Kokkos on a GPU-less node needs the libcuda stub.
+- Teko on Trilinos 17: `+thyra +stratimikos +teko +anasazi` (none deprecated). The builtin recipe still has pre-17
+  conflicts (`+teko` needs `+epetraext` / `+ml`): the overlay drops them by filtering
+  `_directives_to_be_executed["conflicts"]` partials (their `when` is stored as a tuple). Check with `spack python`.
+- PETSc `+hypre` reuses the env's hypre (PCHYPRE on device matrices picks GPU defaults: PMIS, ext+i, l1-Jacobi 18).
+- Overnight jobs can sit PENDING for hours even on compil_h100 (2026-11-29: 22:38 -> 07:11): record
+  `squeue -o %R` at submit and tell the user early instead of waiting silently.
 - Never concretize/build on login: target differs (login = cascadelake, compil_h100/H100 nodes = sapphirerapids) and module paths may differ.
 - Spack does NOT expand env variables in external `prefix`/`compilers` paths: `sma-tools spack-env`
   writes real paths (from the loaded modules) into `$SMA_WORK/env/packages.yaml`.
@@ -80,7 +111,8 @@
 - `build_libs.slurm` must stop if concretize fails (otherwise `spack install` reuses an old spack.lock).
 
 ## Testing conventions
-- Never run analysis/conversion of real matrices on the login node (the `--eigs` Lanczos on a 52k matrix took 9 min).
+- Small work on login is OK (pytest, small matrices); analysis/conversion of big matrices in a CPU job (the `--eigs`
+  Lanczos on a 52k matrix took 9 min).
 - Test matrices: `$WORK/aij_51840.mtx` (dev), `$WORK/aij_2592000.mtx` (first real target), rhs = ones.
   aij_51840: SPD-like, M-matrix pattern, 98.9% zero row sums, cond(D^-1/2 A D^-1/2) ~ 2.8e4 -> CG + AMG.
 - Skills repo: other sessions push here too -> `git pull --rebase` before committing, never reset.
@@ -115,6 +147,8 @@
   `module load pytorch-gpu/py3/2.8.0; HF_HOME=~/.cache/huggingface hf download moletteremi/solver-market-agentic-database
   --repo-type dataset --include "matrices/<name>/*" --local-dir DIR`, then gunzip A.mtx.gz + `prepare_system.slurm`.
   sha256 of A.csr/b.vec matched info.json both directly and after re-preparing from the .mtx.
+  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: `sma-dataset publish` (needs
+  `hf auth whoami` = dataset owner, with $SMA_HF_SETUP loaded).
 - Run it detached: `tmux new -d -s NAME "...; sma campaign ... | tee LOG"`.
 - `$SMA_WORK/campaigns/trust-petsc-hypre-P0_2592000`: agent stopped after 42/100 (DONE: plateau), ~22 min.
   Best PETSc CG + GAMG agg: 13.6 ms, 8 its (threshold 0.01, MIS min-degree ordering, Jacobi-Chebyshev degree 1,
