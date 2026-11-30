@@ -84,6 +84,8 @@
   then `source env_TRUST.sh; make semi_optim`. Configure is only needed the first time. Full configure+build ~1 h on 24 cores.
 - `env_src/HOST.env` must map compute nodes `jzx*` to `HOST=jean-zay` (otherwise HOST_jean-zay.sh is skipped, no modules are loaded, and configure tries to download NVHPC without internet). Patched locally: `elif [ "${HOST#jzx}" != $HOST ];then HOST=jean-zay`.
 - H100 modules loaded by HOST_jean-zay.sh (cc90): `arch/h100 gcc/11.3.1 openmpi/4.1.5-cuda nvidia-compilers/25.1 cmake/3.31.4 python/3.11.5`.
+- Still true on `next` = 1.9.9 (2026-11-30): HOST.env jzx patch and lata_tools `-Dloaderpython=OFF` patch both still needed. The lata_tools Makefile then fails on the `TRUST_Post_Loader` import test (rc=2) but `compare_lata` is installed: harmless.
+- If compil_h100 is backlogged (start estimate next day), build on a shared H100 node instead (`-C h100 --gres=gpu:1 --ntasks=24`): optim configure+build = 1h08. Rebuild only lata_tools: `source env_TRUST.sh; cd Outils/lata_tools && make`.
 - `-without-conda` side effects:
   - lata_tools: its optional python binding (`loaderpython`, TRUST_Post_Loader) needs PythonLibs + SWIG -> fails on compute nodes. Patched locally: `Outils/lata_tools/src/build.sh` adds `-Dloaderpython=OFF` when `TRUST_WITHOUT_CONDA=1`, and `src/tests/test_tools.sh` skips the python loader test in that case. compare_lata etc. still build.
   - ICoCo fails (no SWIG). Decision: don't fix it, ctest doesn't need it.
