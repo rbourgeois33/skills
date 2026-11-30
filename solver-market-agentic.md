@@ -2,7 +2,22 @@
 
 - Repo: `git@github.com:rbourgeois33/solver-market-agentic.git`, clone at `$WORK/solver-market-agentic`.
   Design agreed with me: `docs/design.md` (read it first). Work branch `main` (2026-11-30; `phase1` and `blocks`
-  are older; GitHub default branch must be switched to main by hand: no `gh` on Jean Zay).
+  are older; GitHub default branch must be switched to main by hand: no `gh` on Jean Zay). Branch
+  `review-fixes` (2026-11-30): adversarial-review cleanup, new commands below; merge into main when approved.
+
+## Running it (since review-fixes)
+- Every shell: `export SBATCH_ACCOUNT=trt@h100` FIRST (no account in the repo any more), then
+  `source machines/jean-zay/env.sh` from the repo root.
+- Machine profile = `machines/jean-zay/{env.sh,packages.yaml.in,cpu.slurm,gpu.slurm}`; every job goes through
+  `sma/slurm.py` (`--job-name`, logs `$SMA_WORK/logs/%x-%j.out`). Commands: `sma-tools prepare MATRIX --out DIR`
+  (CPU job, waits), `sma-tools build [--drivers]` (CPU concretize job + GPU install job), `sma campaign ...`,
+  `sma dataset pull|get NAME|add-matrix|add-campaign|build|publish` (`sma-dataset` is gone; `get` replaces the
+  manual hf download + prepare and checks sha256).
+- compil_h100 is often full (PENDING Resources): the user prefers a shared GPU job then. E.g. the whole build in one
+  job: `python3 -c "from sma import slurm; print(slurm.sbatch('gpu', ['bash','-c','sma-tools build --step concretize
+  && sma-tools build --step install'], 'sma-build', ['--time=02:00:00']))"` (~10 min when only PETSc changes).
+- Example decks with a split need the unpreconditioned norm (`TwoNorm: 1` / `ksp_norm_type: unpreconditioned`),
+  else the library stops on the preconditioned norm before the true residual meets tol.
 - State dir `SMA_WORK=$WORK/sma-work`: `spack/` (v1.2.2), `spack-user/` (spack config+cache, NOT in HOME),
   `env/` (rendered spack env + `build_log.md`), `install/`, `view/`, `bin/` (drivers), `data/` (converted
   systems), `logs/` (job outputs + `watch.sh`). Build stage: `$SCRATCH/sma-stage`.
@@ -83,7 +98,7 @@
   (enums/bools). The catalogue parser missed the 3rd until 2026-11-30 (545 -> 1159 options).
 - Tests: `pytest` from `pip install --target $SMA_WORK/pylib` (PYTHONPATH set by env.sh: source it first).
   GPU smoke system: `$SMA_WORK/data/jel_bous_coarse_P0P1` (11,499 rows, TRUST JEL_bous 4x4x26, split at 9000;
-  not in git/HF). After an analysis change: re-analyze in a CPU job, then `sma-dataset refresh-matrix NAME`.
+  not in git/HF). After an analysis change: re-analyze in a CPU job, then `sma dataset refresh-matrix NAME`.
 - After rebuilding a driver, restart the worker (servers are long-lived and keep the old binary).
 - Driver hygiene (2026-11-30): the dispatcher restarts a driver after ANY library error (a PETSc error or a device
   OOM left state that hung the next run 930 s, leaked GPU memory, or gave `invalid device ordinal`).
@@ -110,7 +125,7 @@
 - Overnight jobs can sit PENDING for hours even on compil_h100 (2026-11-29: 22:38 -> 07:11): record
   `squeue -o %R` at submit and tell the user early instead of waiting silently.
 - Never concretize/build on login: target differs (login = cascadelake, compil_h100/H100 nodes = sapphirerapids) and module paths may differ.
-- Spack does NOT expand env variables in external `prefix`/`compilers` paths: `sma-tools spack-env`
+- Spack does NOT expand env variables in external `prefix`/`compilers` paths: `sma-tools build` (step concretize)
   writes real paths (from the loaded modules) into `$SMA_WORK/env/packages.yaml`.
 - A manually declared gcc external needs `extra_attributes: compilers: {c, cxx, fortran}` (else `SPACK_CC=None`,
   "C compiler cannot create executables").
@@ -154,9 +169,9 @@
   (Solv_Petsc.cpp: KSP_NORM_UNPRECONDITIONED + KSPConvergedDefaultSetUIRNorm). With x0=0 this equals sma `--tol 5e-4`.
 - Matrix fetched fresh from HF (no sma tool for it; user: the agent can figure it out): on login
   `module load pytorch-gpu/py3/2.8.0; HF_HOME=~/.cache/huggingface hf download moletteremi/solver-market-agentic-database
-  --repo-type dataset --include "matrices/<name>/*" --local-dir DIR`, then gunzip A.mtx.gz + `prepare_system.slurm`.
+  --repo-type dataset --include "matrices/<name>/*" --local-dir DIR`, then gunzip A.mtx.gz + prepare (now: `sma dataset get NAME`).
   sha256 of A.csr/b.vec matched info.json both directly and after re-preparing from the .mtx.
-  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: `sma-dataset publish` (needs
+  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: `sma dataset publish` (needs
   `hf auth whoami` = dataset owner, with $SMA_HF_SETUP loaded).
 - Run it detached: `tmux new -d -s NAME "...; sma campaign ... | tee LOG"`.
 - `$SMA_WORK/campaigns/trust-petsc-hypre-P0_2592000`: agent stopped after 42/100 (DONE: plateau), ~22 min.
