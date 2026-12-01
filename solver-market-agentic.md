@@ -5,6 +5,55 @@
   are older; GitHub default branch must be switched to main by hand: no `gh` on Jean Zay). Branch
   `review-fixes` (2026-11-30): adversarial-review cleanup, new commands below; merge into main when approved.
 
+## Adastra / AMD port (2026-12-01, all decisions asked to me; branch `adastra`, pushed, not merged)
+- Branch `adastra` = 2 commits on main: a02fdf0 vendor-neutral core, f7e348a Adastra profiles. Clone on Adastra:
+  `/lus/work/CT2B/cad18545/rbourgeois/solver-market-agentic` (cad18545 storage: genden15 /work is over its inode
+  quota). Jean Zay CUDA path NOT re-tested after the core change: do it on next Jean Zay session (build drivers +
+  a smoke run; jean-zay/env.sh now sets SMA_GPU_BACKEND=cuda SMA_GPU_ARCH=90).
+- Core (approved): `SMA_GPU_BACKEND=cuda|hip` (required, no default) + `SMA_GPU_ARCH` (spack cuda_arch or
+  amdgpu_target; replaced SMA_CUDA_ARCH/@CUDA_ARCH@, no legacy compat: no users yet). Driver runtime calls go
+  through `drivers/common/sma_gpu.hpp` (gpu::alloc/to_device/sync/mem_info/...), CMake switch
+  `drivers/common/sma_gpu.cmake`. A profile may ship its own `machines/<m>/spack.yaml.in`; every `@X_PREFIX@`
+  of packages.yaml.in is filled from `SMA_X_PREFIX`. gpu_support.yaml lists keyed `{cuda, hip}` (aijhipsparse,
+  hip vectors, hipsparse factor). Results record `gpu_driver` (nvidia-smi or rocm-smi); dataset adds
+  `gpu_toolkit` + `gpu_driver`. tests/conftest.py pins backend cuda.
+- **GPU-aware MPI ALWAYS, every machine** (user rule): hypre `+gpu-aware-mpi` in all spack.yaml.in (Jean Zay
+  too). Tpetra is built with TPETRA_ASSUME_GPU_AWARE_MPI by default on GPU; PETSc defaults use_gpu_aware_mpi=1.
+- Profiles `machines/adastra-mi250` (gfx90a, zen3, 8 cores/GCD) and `adastra-mi300` (gfx942 DISCRETE mode, not
+  APU, zen4, 24 cores/APU): PrgEnv-gnu gcc-native/14, ROCm 6.4.3, cray-mpich 9.0.1, cmake/4.4.3, python/3.12.1.
+  Kokkos Kernels +rocsparse +rocblas (counterpart of +cusparse). SMA_WORK =
+  /lus/work/CT2B/cad18545/rbourgeois/sma-work-{mi250,mi300} (stage sma-stage-* next to it, no scratch).
+  Hours on genden15 (`export SBATCH_ACCOUNT=genden15`).
+- Build on Adastra = on the LOGIN node (allowed there): `sma build --step concretize` then in tmux
+  `spack -e $SMA_WORK/env install -j 48` (nice), `drivers/build.sh`, `sma build --step stack`; then
+  `sma catalog` in a GPU job. Script: /lus/work/CT2B/cad18545/rbourgeois/login_build.sh. ~50 min (Trilinos 46 min).
+- Smoke (poisson64, shared, 2026-12-01) all valid: MI250X hypre 22.1 / PETSc 18.2 / MueLu 10.8 ms;
+  MI300A 13.3 / 9.5 / 7.5 ms. Script /lus/work/CT2B/cad18545/rbourgeois/smoke.sh (catalog + 1 deck per lib).
+- Campaigns trust_vef_P0_2592000 budget 40 --no-exclusive on both partitions: launched 21:46, STOPPED by me at
+  23:00 at the user's request (workers 2 h limit sat PENDING Priority 70 min, 0 runs). Resume = same command:
+  `sma campaign $SMA_WORK/campaigns/adastra-<m>-trust_vef_P0_2592000 --system $SMA_WORK/data/trust_vef_P0_2592000
+  --budget 40 --no-exclusive` (in tmux, without `| tee`). After 2 agent sessions without a run sma stops itself.
+- Ctrl-C on `sma campaign ... | tee LOG` did NOT cancel the worker (pipeline killed before cleanup): stop with
+  `sma worker stop --campaign DIR` and check squeue. Don't pipe sma campaign into tee.
+- MI300: a 1-GPU job lands in partition `mi300` and is billed the WHOLE node (4 APUs, 192 cpus) although sbatch
+  says SHARED (accepted by the user; runs are labelled `shared`). MI250 1-GCD jobs are really shared (billing 16).
+- Kokkos prints "running kernels for MI300X (discrete GPU) on a MI300A (APU)": expected (discrete mode).
+
+## Spack on Adastra (learned the hard way, 2026-12-01)
+- cray-mpich external: declare `dependencies: [{id: cray-pmi}, {id: libfabric}]` (+ `id:` on those externals),
+  else MPI tests fail to link (libfabric.so.1 not found). See adastra.md.
+- GTL (Cray MPICH GPU transport, libmpi_gtl_hsa): needed in the PROCESS when MPICH_GPU_SUPPORT_ENABLED=1, else
+  MPI_Init aborts "GPU_SUPPORT_ENABLED is requested, but GTL library is not linked". Only Cray cc/CC add it;
+  spack and the driver CMake use mpicc/mpicxx -> profiles export LDFLAGS=$PE_MPICH_GTL_DIR_amd_<arch>
+  $PE_MPICH_GTL_LIBS_amd_<arch> + rpath, read by CMake for the drivers (spack clears LDFLAGS). Check with ldd.
+- hypre 3 on GPU: spack REQUIRES +umpire (CUDA and ROCm); hypre headers include umpire/config.hpp (+camp).
+  PETSc's HIP sources including hypre are compiled by hipcc OUTSIDE spack's wrapper -> 'umpire/config.hpp'
+  not found. Overlay petsc recipe passes --with-hypre-include=[hypre,umpire,camp] when ^hypre+umpire.
+- PETSc configure on Adastra login (no GPU): BLAS index check correct (32-bit). Its "MPI not configured
+  with GPU support" message = link test of MPICH yaksa HIP symbol, absent in Cray MPICH (GTL instead); only
+  affects PETSc's CI test options. At runtime use_gpu_aware_mpi defaults TRUE and is checked at device init.
+- PETSc's configure tries `srun -n 1` for MPI tests on login: fails harmlessly (MPIEXEC=/usr/bin/srun).
+
 ## Running it (since review-fixes)
 - Every shell: `export SBATCH_ACCOUNT=trt@h100` FIRST (no account in the repo any more), then
   `source machines/jean-zay/env.sh` from the repo root.
