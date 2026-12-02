@@ -42,6 +42,7 @@
 - **Queue reality (2026-12-01 evening)**: ~840 pending GPU jobs; our priority ~400,000 (QOS term only,
   fairshare 0) vs 800k-1M for the top of the queue. 4 h jobs (exclusive or shared) sat >1.5 h PENDING
   (Priority) even with 200+ idle MI250 nodes (held for bigger jobs). Builds are done on login instead.
+  2026-12-02 morning: 30-min shared 1-GPU jobs started after 2 min (MI250) / 15 min (MI300).
   Jobs <= 30 min get QoS `debug` (priority 800k) automatically. This is a fact, NOT a lever: never pick a
   time limit (or duplicate jobs) to influence priority (user rule, see general.md).
 

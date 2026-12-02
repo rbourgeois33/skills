@@ -29,10 +29,19 @@
   `sma catalog` in a GPU job. Script: /lus/work/CT2B/cad18545/rbourgeois/login_build.sh. ~50 min (Trilinos 46 min).
 - Smoke (poisson64, shared, 2026-12-01) all valid: MI250X hypre 22.1 / PETSc 18.2 / MueLu 10.8 ms;
   MI300A 13.3 / 9.5 / 7.5 ms. Script /lus/work/CT2B/cad18545/rbourgeois/smoke.sh (catalog + 1 deck per lib).
-- Campaigns trust_vef_P0_2592000 budget 40 --no-exclusive on both partitions: launched 21:46, STOPPED by me at
-  23:00 at the user's request (workers 2 h limit sat PENDING Priority 70 min, 0 runs). Resume = same command:
-  `sma campaign $SMA_WORK/campaigns/adastra-<m>-trust_vef_P0_2592000 --system $SMA_WORK/data/trust_vef_P0_2592000
-  --budget 40 --no-exclusive` (in tmux, without `| tee`). After 2 agent sessions without a run sma stops itself.
+- Campaigns trust_vef_P0_2592000 (tol 1e-8, k=0) budget 40 --no-exclusive, DONE 2026-12-02 (user choice:
+  30-min workers, `--worker-time 00:30:00`; the WorkerKeeper resubmits a worker whenever a request is pending
+  and no job is queued, so a timed-out worker is replaced automatically; a run cut by the walltime = infra_error,
+  not charged). Launcher: /lus/work/CT2B/cad18545/rbourgeois/campaign.sh <mi250|mi300> (sources the profile,
+  SBATCH_ACCOUNT=genden15, runs in tmux). Workers started after 2 min (MI250) / 15 min (MI300) PENDING.
+  - MI250X (1 GCD): agent DONE after 32/40, best 45.9-46.2 ms MueLu (CG + SA, serial D2 coloring, min agg 4,
+    Chebyshev deg 1, KLU2 coarse, float hierarchy), 22 its; hypre baseline 104 ms. Worker 15 min (16 billing cpus).
+  - MI300A (1 APU, discrete mode): agent DONE after 26/40, best 21.8 ms (re-run 23.0) MueLu same family + the CG
+    convergence norm folded into the allreduce, 23 its. Close to H100 (17-23 ms). Worker 22 min, billed whole node.
+  - Agent suggestions (suggestions.md, NOT done, core changes = user's call): MueLu driver support for native
+    Belos-Tpetra solvers (reset() throws "Not implemented"; single-reduce CG), full Teuchos timer summary at
+    verbosity medium, a GPU coarse direct solver (Amesos2 Tacho / rocSOLVER), `sma derive` keys with ':' and '.'.
+  - Campaign dirs: $SMA_WORK/campaigns/adastra-<m>-trust_vef_P0_2592000 (index.md, report.md/png, best.yaml).
 - Ctrl-C on `sma campaign ... | tee LOG` did NOT cancel the worker (pipeline killed before cleanup): stop with
   `sma worker stop --campaign DIR` and check squeue. Don't pipe sma campaign into tee.
 - MI300: a 1-GPU job lands in partition `mi300` and is billed the WHOLE node (4 APUs, 192 cpus) although sbatch
