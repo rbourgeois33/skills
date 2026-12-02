@@ -42,6 +42,20 @@
     Belos-Tpetra solvers (reset() throws "Not implemented"; single-reduce CG), full Teuchos timer summary at
     verbosity medium, a GPU coarse direct solver (Amesos2 Tacho / rocSOLVER), `sma derive` keys with ':' and '.'.
   - Campaign dirs: $SMA_WORK/campaigns/adastra-<m>-trust_vef_P0_2592000 (index.md, report.md/png, best.yaml).
+- 2026-12-02: the 4 suggestions implemented (commit d98b436), `adastra` MERGED into main (fast-forward).
+  - Native Belos-Tpetra solvers (TPETRA CG SINGLE REDUCE, ...): driver calls setProblem() instead of reset();
+    catalogue probes the TPETRA names (TPETRA GMRES(S) not registered). Their CG stops on sqrt(r'Mr):
+    tol 1e-8 -> true relres ~2e-6 (invalid); a deck can tighten "Convergence Tolerance" in solver_params.
+  - MueLu verbosity medium/high/extreme -> Teuchos TimeMonitor summary in lib.log (per level only at high).
+  - Trilinos overlay `+tacho` (all machines). Pitfalls: Tacho enables the gtest TPL even without tests
+    (TPL_ENABLE_gtest=OFF); Tacho<float> needs Trilinos_ENABLE_FLOAT=ON (builtin +float only sets
+    Teuchos/Tpetra float -> undefined Tacho::Driver<float> at driver link); HIP needs ROCBLAS/ROCSPARSE/
+    ROCSOLVER TPLs (<TPL>_DIR = $ROCM/lib/cmake/<name>). Trilinos rebuild on login ~45-55 min.
+    Tacho coarse (200 rows) did not beat KLU2: MI250 51.7 vs 50.1 ms, MI300 27.0 vs 25.6 ms.
+  - sma derive: PARENT.KEY follows PARENT ("smoother: params.chebyshev: degree"); new Ifpack2-only key ->
+    under "smoother: params".
+  - TODO Jean Zay: rebuild (hypre +gpu-aware-mpi, petsc overlay, trilinos +tacho with cuBLAS/cuSOLVER TPLs,
+    new env names) + smoke + a Tacho run. Untested there.
 - Ctrl-C on `sma campaign ... | tee LOG` did NOT cancel the worker (pipeline killed before cleanup): stop with
   `sma worker stop --campaign DIR` and check squeue. Don't pipe sma campaign into tee.
 - MI300: a 1-GPU job lands in partition `mi300` and is billed the WHOLE node (4 APUs, 192 cpus) although sbatch
