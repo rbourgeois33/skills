@@ -85,11 +85,16 @@
   (CPU job, waits), `sma-tools build [--drivers]` (CPU concretize job + GPU install job), `sma campaign ...`,
   `sma dataset pull|get NAME|add-matrix|add-campaign|build|publish` (`sma-dataset` is gone; `get` replaces the
   manual hf download + prepare and checks sha256).
-- compil_h100 is often full (PENDING Resources): the user prefers a shared GPU job then. E.g. the whole build in one
-  job: `python3 -c "from sma import slurm; print(slurm.sbatch('gpu', ['bash','-c','sma-tools build --step concretize
+- compil_h100 is ALWAYS full: never use it (user, 2026-12-02); `machines/jean-zay/cpu.slurm` is a shared H100 job.
+  GPU nodes are offline: spack sources must already be in the source cache (`spack fetch` on login if a
+  version changes). The whole build in one job: `python3 -c "from sma import slurm; print(slurm.sbatch('gpu', ['bash','-c','sma-tools build --step concretize
   && sma-tools build --step install'], 'sma-build', ['--time=02:00:00']))"` (~10 min when only PETSc changes).
 - Example decks with a split need the unpreconditioned norm (`TwoNorm: 1` / `ksp_norm_type: unpreconditioned`),
   else the library stops on the preconditioned norm before the true residual meets tol.
+- Branch `agent-tools` (2026-12-01): `sma prepare` projects an incompatible b on a singular A (constant left+right
+  null space) by default, loud WARNING, original kept as `b.orig.vec` (`--no-project-rhs` to keep b): re-prepare
+  old singular systems into a NEW dir. Agent tools `sma derive / runs / show / log` replace sed/python one-liners;
+  residual history of the warm-up solve is always in result.json; PETSc `log_view` now times GPU events.
 - State dir `SMA_WORK=$WORK/sma-work`: `spack/` (v1.2.2), `spack-user/` (spack config+cache, NOT in HOME),
   `env/` (rendered spack env + `build_log.md`), `install/`, `view/`, `bin/` (drivers), `data/` (converted
   systems), `logs/` (job outputs + `watch.sh`). Build stage: `$SCRATCH/sma-stage`.

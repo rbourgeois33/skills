@@ -5,20 +5,23 @@ Add here everyhting you need to know about my account or about how jeanzay works
 - doc: https://www.idris.fr/docs/jean-zay/jean-zay/jean-zay-presentation/
 
 ## My account
-- Be mindful about my hours consumption. I only have 4000/year. Compile on compile node when you can. Use exclusive ONLY if you are doing benchmarks.
+- Be mindful about my hours consumption. I only have 4000/year. Use exclusive ONLY if you are doing benchmarks.
+- **The compil partitions (`compil`, `compil_h100`) are always full (user, 2026-12-02): never submit there. Build in a
+  shared 1-GPU job instead** (`-C h100 --qos=qos_gpu_h100-dev --gres=gpu:1`, not exclusive). GPU nodes are offline:
+  do the downloads first on the login node (git clone, CPM/FetchContent pre-fetch, `spack fetch`), then build in the job.
 - Unix groups: `pri`, `trt`. GPU hours for TRUST work: `-A trt@h100 -C h100`. One GPU is enough for build+tests: `--gres=gpu:1` (H100 node = 4 GPUs, 96 cores / 192 threads).
 - Work dir: `/lustre/fswork/projects/rech/pri/ujq29su`; TRUST tmp/test dir: `/lustre/fsn1/projects/rech/pri/ujq29su/.tmp_TRUST_ujq29su`.
 
 ## Rules
 - Never build on the login node (frontale). Build/test only through `sbatch`. Never game Slurm; waiting in the queue is fine.
 - Downloads (git lfs pull, pip, git clone, ...) must be done on the login node: GPU compute nodes have **no internet**.
-- Exception: `--partition=compil` / `compil_h100` nodes have internet (proxy): CMake configures that download deps (CPM/FetchContent) go there (no GPU, so set CUDA arch explicitly).
+- `--partition=compil` / `compil_h100` nodes have internet (proxy) but are always full: don't count on them (see above).
 - Benchmarks: always `--exclusive` (whole node; `scontrol show job` then shows AllocTRES gres/gpu=4, billing=4).
 
 ## How the machine behaves
 - HOME quota is 3 GiB and almost full (91% on 2026-11-26): keep tool caches (spack `SPACK_USER_CONFIG_PATH`/`SPACK_USER_CACHE_PATH`, pip, ...) under `$WORK`.
 - Storage: `$WORK` 5 TiB / 500k inodes (persistent), `$SCRATCH` (= /lustre/fsn1, purged, good for build stages), `$STORE` 50 TiB (few inodes, archives).
-- Login nodes are cascadelake; compil_h100 (jean-zay12) and H100 nodes are sapphirerapids (Xeon 8468): build H100 software on compil_h100.
+- Login nodes are cascadelake; compil_h100 (jean-zay12) and H100 nodes are sapphirerapids (Xeon 8468): build H100 software on an H100 node (shared GPU job).
 - `openmpi/4.1.x-cuda` modules have compiler prereqs: 4.1.6-cuda works with gcc/13.3.0; 4.1.8-cuda needs gcc 11.5/14.2/15.2 or nvidia-compilers.
 - Watch jobs with `sacct -X -j ID -o State` (squeue forgets finished jobs, a watcher based on squeue missed a failure).
 - Hostnames: login `jean-zay*`, H100 compute nodes `jzxh*` (e.g. `jzxh202`).
