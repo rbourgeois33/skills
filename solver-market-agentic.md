@@ -8,8 +8,7 @@
 ## Adastra / AMD port (2026-12-01, all decisions asked to me; branch `adastra`, pushed, not merged)
 - Branch `adastra` = 2 commits on main: a02fdf0 vendor-neutral core, f7e348a Adastra profiles. Clone on Adastra:
   `/lus/work/CT2B/cad18545/rbourgeois/solver-market-agentic` (cad18545 storage: genden15 /work is over its inode
-  quota). Jean Zay CUDA path NOT re-tested after the core change: do it on next Jean Zay session (build drivers +
-  a smoke run; jean-zay/env.sh now sets SMA_GPU_BACKEND=cuda SMA_GPU_ARCH=90).
+  quota). Jean Zay CUDA path re-tested 2026-12-03 (fresh install, see below).
 - Core (approved): `SMA_GPU_BACKEND=cuda|hip` (required, no default) + `SMA_GPU_ARCH` (spack cuda_arch or
   amdgpu_target; replaced SMA_CUDA_ARCH/@CUDA_ARCH@, no legacy compat: no users yet). Driver runtime calls go
   through `drivers/common/sma_gpu.hpp` (gpu::alloc/to_device/sync/mem_info/...), CMake switch
@@ -24,9 +23,16 @@
   Kokkos Kernels +rocsparse +rocblas (counterpart of +cusparse). SMA_WORK =
   /lus/work/CT2B/cad18545/rbourgeois/sma-work-{mi250,mi300} (stage sma-stage-* next to it, no scratch).
   Hours on genden15 (`export SBATCH_ACCOUNT=genden15`).
-- Build on Adastra = on the LOGIN node (allowed there): `sma build --step concretize` then in tmux
-  `spack -e $SMA_WORK/env install -j 48` (nice), `drivers/build.sh`, `sma build --step stack`; then
-  `sma catalog` in a GPU job. Script: /lus/work/CT2B/cad18545/rbourgeois/login_build.sh. ~50 min (Trilinos 46 min).
+- Build on Adastra: **never on the login node** (CINES killed my `claude` process on login7 on 2026-12-03 for
+  overuse; see adastra.md). Since 2026-12-03 (commit 38fdb21) plain `sma build` does it right on every machine:
+  spack bootstrap + `spack fetch` on login (downloads only), concretize in a CPU job (GENOA), install + drivers
+  + catalogues in ONE GPU job (Adastra: `SMA_SBATCH_BUILD="--exclusive --cpus-per-task=64|96"`, whole node).
+  The old /lus/work/CT2B/cad18545/rbourgeois/login_build.sh is obsolete: do not use it.
+- **Profile since 2026-12-03: `machines/adastra/`** (adastra-mi250/-mi300 merged). Before sourcing:
+  `export SMA_ADASTRA_GPU=mi250|mi300`, `SMA_WORK=/lus/work/CT2B/cad18545/rbourgeois/sma-work-<gpu>` (required,
+  no default), `SMA_STAGE_DIR=/lus/work/CT2B/cad18545/rbourgeois/sma-stage-<gpu>` (else $SMA_WORK/stage),
+  `SBATCH_ACCOUNT=genden15`. My Adastra scripts (campaign.sh, smoke.sh) still source the old
+  machines/adastra-mi250/env.sh: update them. sma refuses an SMA_WORK rendered for another machine/GPU.
 - Smoke (poisson64, shared, 2026-12-01) all valid: MI250X hypre 22.1 / PETSc 18.2 / MueLu 10.8 ms;
   MI300A 13.3 / 9.5 / 7.5 ms. Script /lus/work/CT2B/cad18545/rbourgeois/smoke.sh (catalog + 1 deck per lib).
 - Campaigns trust_vef_P0_2592000 (tol 1e-8, k=0) budget 40 --no-exclusive, DONE 2026-12-02 (user choice:
@@ -50,12 +56,14 @@
   - Trilinos overlay `+tacho` (all machines). Pitfalls: Tacho enables the gtest TPL even without tests
     (TPL_ENABLE_gtest=OFF); Tacho<float> needs Trilinos_ENABLE_FLOAT=ON (builtin +float only sets
     Teuchos/Tpetra float -> undefined Tacho::Driver<float> at driver link); HIP needs ROCBLAS/ROCSPARSE/
-    ROCSOLVER TPLs (<TPL>_DIR = $ROCM/lib/cmake/<name>). Trilinos rebuild on login ~45-55 min.
+    ROCSOLVER TPLs (<TPL>_DIR = $ROCM/lib/cmake/<name>). Trilinos rebuild ~45-55 min on 48 cores (now in a GPU job).
     Tacho coarse (200 rows) did not beat KLU2: MI250 51.7 vs 50.1 ms, MI300 27.0 vs 25.6 ms.
   - sma derive: PARENT.KEY follows PARENT ("smoother: params.chebyshev: degree"); new Ifpack2-only key ->
     under "smoother: params".
-  - TODO Jean Zay: rebuild (hypre +gpu-aware-mpi, petsc overlay, trilinos +tacho with cuBLAS/cuSOLVER TPLs,
-    new env names) + smoke + a Tacho run. Untested there.
+  - Jean Zay validated 2026-12-03 (commit 38fdb21+): FRESH install from the README into an empty SMA_WORK,
+    plain `sma build` = bootstrap + fetch on login, concretize job 2.5 min, GPU build job 62 min (24 cores),
+    petsc catalogue 101/120 scenarios (normal). Smoke `sma campaign` poisson3d:64 budget 5, exclusive H100:
+    all valid; hypre 11.2 / PETSc 7.5 / MueLu 5.5 ms; worker stopped. Fresh dir deleted. Tacho run: not done.
 - Ctrl-C on `sma campaign ... | tee LOG` did NOT cancel the worker (pipeline killed before cleanup): stop with
   `sma worker stop --campaign DIR` and check squeue. Don't pipe sma campaign into tee.
 - MI300: a 1-GPU job lands in partition `mi300` and is billed the WHOLE node (4 APUs, 192 cpus) although sbatch
@@ -81,14 +89,13 @@
 - Every shell: `export SBATCH_ACCOUNT=trt@h100` FIRST (no account in the repo any more), then
   `source machines/jean-zay/env.sh` from the repo root.
 - Machine profile = `machines/jean-zay/{env.sh,packages.yaml.in,cpu.slurm,gpu.slurm}`; every job goes through
-  `sma/slurm.py` (`--job-name`, logs `$SMA_WORK/logs/%x-%j.out`). Commands: `sma-tools prepare MATRIX --out DIR`
-  (CPU job, waits), `sma-tools build [--drivers]` (CPU concretize job + GPU install job), `sma campaign ...`,
+  `sma/slurm.py` (`--job-name`, logs `$SMA_WORK/logs/%x-%j.out`). Commands: `sma prepare MATRIX --out DIR`
+  (CPU job, waits), `sma build [--drivers]` (CPU concretize job + GPU install job), `sma campaign ...`,
   `sma dataset pull|get NAME|add-matrix|add-campaign|build|publish` (`sma-dataset` is gone; `get` replaces the
   manual hf download + prepare and checks sha256).
 - compil_h100 is ALWAYS full: never use it (user, 2026-12-02); `machines/jean-zay/cpu.slurm` is a shared H100 job.
-  GPU nodes are offline: spack sources must already be in the source cache (`spack fetch` on login if a
-  version changes). The whole build in one job: `python3 -c "from sma import slurm; print(slurm.sbatch('gpu', ['bash','-c','sma-tools build --step concretize
-  && sma-tools build --step install'], 'sma-build', ['--time=02:00:00']))"` (~10 min when only PETSc changes).
+  GPU nodes are offline: since 2026-12-03 plain `sma build` handles it (bootstrap + fetch on login, concretize
+  in cpu.slurm, install in gpu.slurm); no more hand-made sbatch one-liner.
 - Example decks with a split need the unpreconditioned norm (`TwoNorm: 1` / `ksp_norm_type: unpreconditioned`),
   else the library stops on the preconditioned norm before the true residual meets tol.
 - Branch `agent-tools` (2026-12-01): `sma prepare` projects an incompatible b on a singular A (constant left+right
@@ -109,13 +116,13 @@
 - Persistent driver servers: matrix read + uploaded once, many configs. Own binary CSR format.
 - Cluster: orchestrator + agent on login, worker = sbatch on exclusive H100 node fed by a Lustre queue.
   The worker must die when the agent stops (STOP file + scancel + idle timeout + walltime).
-- Agents via CLI adapters (`claude -p` or any CLI agent). Budget enforced by `sma-tools run` (needs `--why`).
+- Agents via CLI adapters (`claude -p` or any CLI agent). Budget enforced by `sma run` (needs `--why`).
 - Expert decks live in `bench/` of the same repo (public info, we trust the agent). Matrices: public HF dataset.
 - The agent does NOT edit the build: it writes proposals in `suggestions.md`; we implement them (recipe converges).
 - Always build Trilinos `+float` (MueLu "half precision" is then a per-deck option the agent may choose).
 - Measurement: 1 warm-up, then S setups + N solves on the last setup, no reload; k=0 -> 1+10, k>0 -> 5+10; median.
 - Every documented parameter is exposed: hypre setter tables generated from the installed headers; catalogues
-  from the libraries themselves (`sma-tools params`); sources + user guides of the built versions in
+  from the libraries themselves (`sma params`); sources + user guides of the built versions in
   `$SMA_WORK/share/sma/src/`. MueLu parameter descriptions come from its `doc/UsersGuide/masterList.xml`.
 - GPU only (`sma/gpu_support.yaml`, every rule cites a doc quote or source file:line): host-only values refused
   (not charged); coarsest-level solve exempt (host direct solve OR GPU smoother both allowed); host setup options
@@ -125,7 +132,7 @@
 - Phase 2 `sma campaign`: `claude -p` (model = CLI option, default = account default), dontAsk + generated
   `.claude/settings.json`, `--setting-sources ""`; relaunch until DONE / budget / 2 sessions without a run;
   worker on demand (idle 10 min); final index.md + report.png/md (every config linked) + best.yaml.
-- Agent shell loops: `sma-tools shell 'SCRIPT'` under bwrap (writable only decks/ + work/). Claude Code's own
+- Agent shell loops: `sma shell 'SCRIPT'` under bwrap (writable only decks/ + work/). Claude Code's own
   sandbox needs socat, absent on Jean Zay. Claude Code path rules: only Read(...) and Edit(...) count
   (Glob/Grep/Write rules are ignored); allow the directory itself too for Grep roots.
 
@@ -140,7 +147,7 @@
   `runs/<id>/lib.log` = library output of that run (dispatcher captures non-protocol stdout + stderr).
 - Agent shell: widen allow rules only (no hook): read-only cmds (cd cat grep sort diff ...) chainable;
   read roots + repo passed with --add-dir (else `cd <outside dir>; ...` is refused); loops/sed/python only
-  in `sma-tools shell`. Claude Code cannot allow `for` loops by prefix rule (tested). Bash(cat:*) can still
+  in `sma shell`. Claude Code cannot allow `for` loops by prefix rule (tested). Bash(cat:*) can still
   read any path (accepted).
 - Ruled-out -> `do_not_try` list in gpu_support.yaml, NO justification shown (evidence removed from the
   repo: it leaked our results). Added hypre AggInterpType 6 (host-routine crash with AggNumLevels 1).
@@ -150,7 +157,7 @@
   default / vertex based / net based bit set / mis2 ... `params` hides host-only + do-not-try values (--all).
 - Half precision = preconditioner only (float hierarchy); Krylov + true residual stay double. The
   double<->float copies (Tpetra copyConvert) run on the device.
-- Catalogue (sma/srcscan.py, `sma-tools catalog --parse-only` rebuilds without GPU): string values from the
+- Catalogue (sma/srcscan.py, `sma catalog --parse-only` rebuilds without GPU): string values from the
   MueLu user guide tables + values the sources compare to; declared keys nobody reads flagged NO EFFECT
   (e.g. "aggregation: phase 1 algorithm" in 17.3: MIS2 is "aggregation: coloring algorithm"); keys read but
   not declared listed as `source-only`.
@@ -161,7 +168,7 @@
   App-specific mapping (e.g. TRUST's P0/P1) belongs to the validation step and these notes.
 - Detection (`analysis.json` -> `blocks`): change points of per-row features (nnz/row, log|diag|, row sum), gain vs the
   whole variance, min block 2% of rows. Boundaries are APPROXIMATE (VEF P0/P1: 9027 vs true 9000; 2332825 vs 2332800):
-  the agent reads the +-32-row zoom and checks with `sma-tools split-stats SYSTEM --at ROWS`. Cross-block coupling is
+  the agent reads the +-32-row zoom and checks with `sma split-stats SYSTEM --at ROWS`. Cross-block coupling is
   info only, never a filter (VEF P0/P1 is strongly coupled on small meshes: 42% of off-diagonals).
 - Deck keys: PETSc = native `pc_type: fieldsplit` + `fieldsplit_<name>_*` (driver sets one strided IS per name);
   hypre = `blocks: {name: {precond_params}}` (additive block-Jacobi, one BoomerAMG per block, offset vector views);
@@ -202,7 +209,7 @@
 - Overnight jobs can sit PENDING for hours even on compil_h100 (2026-11-29: 22:38 -> 07:11): record
   `squeue -o %R` at submit and tell the user early instead of waiting silently.
 - Never concretize/build on login: target differs (login = cascadelake, compil_h100/H100 nodes = sapphirerapids) and module paths may differ.
-- Spack does NOT expand env variables in external `prefix`/`compilers` paths: `sma-tools build` (step concretize)
+- Spack does NOT expand env variables in external `prefix`/`compilers` paths: `sma build` (step concretize)
   writes real paths (from the loaded modules) into `$SMA_WORK/env/packages.yaml`.
 - A manually declared gcc external needs `extra_attributes: compilers: {c, cxx, fortran}` (else `SPACK_CC=None`,
   "C compiler cannot create executables").
@@ -282,3 +289,5 @@
 - nsys (exclusive H100, v1.9.8, 10 steps; `trust-gamg-validate/nsys_{boomeramg,gamg}/`): median solve call 34.1 -> 9.95 ms,
   first call (setup) 8.6 -> 5.0 s, kernel launches 40k -> 12k. boomeramg time is cuSPARSE SpMV (~52%) + hypre vector
   kernels; tuned GAMG's top kernel is a CUB radix sort in the one-time setup.
+
+- 2026-12-03: `sma-tools` alias REMOVED (only `sma`); sma/tools.py split into derive.py / runview.py / logdigest.py.

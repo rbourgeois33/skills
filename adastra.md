@@ -20,9 +20,12 @@
   Files created under a project dir get that project's group (setgid) and count on its quota.
 
 ## Rules
-- **Building on the login node is OK on Adastra** (user decision 2026-12-01; CINES doc: login nodes are "on
-  which you are to compile and submit tasks"). Unlike Jean Zay. Be nice: `nice -n 10`, `-j 48`, in tmux.
-  Only what needs a GPU (runs of GPU code: catalogues, benchmarks) goes to a GPU job.
+- **NEVER build on the login node** (user rule, 2026-12-03). CINES killed a process (`claude`) of mine on
+  login7 for using too much ("Un processus de votre login consomme trop sur un noeud de login ... Il vient
+  d'etre supprime"), even with `nice` and `-j 48`. This reverses the 2026-12-01 decision. On login: only
+  light work (editing, git, submitting jobs, downloads: spack bootstrap / fetch, small tests).
+  Compiling (spack install, Trilinos, drivers) goes to a compute job: CPU work in a GENOA job, GPU-linked
+  builds in a GPU job (MI250 whole node = 64 cores, MI300 = 96 cores, `--exclusive`).
 
 ## Slurm rules
 - **`--partition` is refused** ("You are not allowed to ask for a partition") and `--qos` must not be set.
@@ -41,7 +44,7 @@
 - `squeue --start` often says N/A. Job arrays: <= 11 jobs.
 - **Queue reality (2026-12-01 evening)**: ~840 pending GPU jobs; our priority ~400,000 (QOS term only,
   fairshare 0) vs 800k-1M for the top of the queue. 4 h jobs (exclusive or shared) sat >1.5 h PENDING
-  (Priority) even with 200+ idle MI250 nodes (held for bigger jobs). Builds are done on login instead.
+  (Priority) even with 200+ idle MI250 nodes (held for bigger jobs). Builds still go to jobs (never login).
   2026-12-02 morning: 30-min shared 1-GPU jobs started after 2 min (MI250) / 15 min (MI300).
   Jobs <= 30 min get QoS `debug` (priority 800k) automatically. This is a fact, NOT a lever: never pick a
   time limit (or duplicate jobs) to influence priority (user rule, see general.md).
@@ -49,7 +52,8 @@
 ## Network
 - Login has internet through the proxy (`http(s)_proxy=http://proxy-l-adastra.cines.fr:3128`, set by default):
   git clone over https and **ssh to github work** (push from login OK).
-- **Compute nodes have NO internet.** Download/concretize on login, build from caches in jobs.
+- **Compute nodes have NO internet.** Download on login (spack bootstrap, `spack fetch`), concretize and
+  build from the caches in jobs.
 
 ## Toolchain (CPE 25.09, checked 2026-12-01)
 - Modules: `cpe/25.09 PrgEnv-gnu gcc-native/14 craype-x86-{trento|genoa} craype-accel-amd-gfx{90a|942}
