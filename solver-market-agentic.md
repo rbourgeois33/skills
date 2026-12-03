@@ -13,12 +13,12 @@
 - Core (approved): `SMA_GPU_BACKEND=cuda|hip` (required, no default) + `SMA_GPU_ARCH` (spack cuda_arch or
   amdgpu_target; replaced SMA_CUDA_ARCH/@CUDA_ARCH@, no legacy compat: no users yet). Driver runtime calls go
   through `drivers/common/sma_gpu.hpp` (gpu::alloc/to_device/sync/mem_info/...), CMake switch
-  `drivers/common/sma_gpu.cmake`. A profile may ship its own `machines/<m>/spack.yaml.in`; every `@X_PREFIX@`
+  `drivers/common/sma_gpu.cmake`. One shared `spack/spack.yaml.in` (since 2026-12-03, see Spack on Jean Zay); every `@X_PREFIX@`
   of packages.yaml.in is filled from `SMA_X_PREFIX`. gpu_support.yaml lists keyed `{cuda, hip}` (aijhipsparse,
   hip vectors, hipsparse factor). Results record `gpu_driver` (nvidia-smi or rocm-smi); dataset adds
   `gpu_toolkit` + `gpu_driver`. tests/conftest.py pins backend cuda.
-- **GPU-aware MPI ALWAYS, every machine** (user rule): hypre `+gpu-aware-mpi` in all spack.yaml.in (Jean Zay
-  too). Tpetra is built with TPETRA_ASSUME_GPU_AWARE_MPI by default on GPU; PETSc defaults use_gpu_aware_mpi=1.
+- **GPU-aware MPI ALWAYS, every machine** (user rule): hypre `+gpu-aware-mpi` in spack/spack.yaml.in (all
+  machines). Tpetra is built with TPETRA_ASSUME_GPU_AWARE_MPI by default on GPU; PETSc defaults use_gpu_aware_mpi=1.
 - Profiles `machines/adastra-mi250` (gfx90a, zen3, 8 cores/GCD) and `adastra-mi300` (gfx942 DISCRETE mode, not
   APU, zen4, 24 cores/APU): PrgEnv-gnu gcc-native/14, ROCm 6.4.3, cray-mpich 9.0.1, cmake/4.4.3, python/3.12.1.
   Kokkos Kernels +rocsparse +rocblas (counterpart of +cusparse). SMA_WORK =
@@ -210,6 +210,25 @@
 - Trilinos 17 removed Epetra/AztecOO/ML/Ifpack/Amesos: naming `~epetra` etc. silently pins trilinos@:16.
 - builtin petsc recipe requires `kokkos+cuda_lambda`, which no longer exists in Kokkos 5: overlay fixes it.
 - `build_libs.slurm` must stop if concretize fails (otherwise `spack install` reuses an old spack.lock).
+- One `spack/spack.yaml.in` for all machines (2026-12-03): GPU variants are placeholders filled from
+  `BACKEND_SPECS` in `sma/spackenv.py`; machine-only settings (externals, providers, `require: target=...`) go in
+  `machines/<m>/packages.yaml.in`. Placeholders inside YAML comments get substituted too: never write `@X@` in a comment.
+- builtin kokkos-kernels recipe turns ETI for CUDA OFF unless `+execspace_cuda +memspace_cudaspace`; its TPL
+  variants show False even when KK's CMake enables cuBLAS/cuSPARSE by default: name the TPLs explicitly.
+- Concretize works offline on an H100 node when the sources are already in the spack source cache.
+- PETSc overlay carries `kokkos-sync-host-fence.patch` (unconditional fence in KokkosDualViewSyncHost = one
+  cudaStreamSynchronize per MatGetRow on aijkokkos). Re-check it when bumping PETSc (drop it if upstream fixed it).
+- PETSc driver: never attach the transpose null space (KSPSolve would duplicate+project the RHS of every inner
+  smoother solve); the driver projects b itself in the timed region.
+
+## Profiling a driver (nsys)
+- Put nsys in `SMA_DRIVER_LAUNCHER` before `sma worker start` (the worker captures it):
+  `srun ... $CUDA_HOME/bin/nsys profile --trace=cuda,nvtx --sample=none --duration=200 --kill=none -o $SCRATCH/x`.
+  The driver is a persistent server step, so the report is written only when collection stops: use `--duration`
+  and a long `--idle-timeout` (e.g. 1500) so the worker does not kill nsys while it flushes; then `sma worker stop`.
+- First look: `-log_view` and compare a parent event (KSPSolve, PCApply) with the sum of its children: a big gap
+  = un-instrumented host overhead. Then CUDA API counts (`nsys stats --report cuda_api_sum`), a per-second
+  histogram of syncs/kernels from the sqlite, and CPU sampling (above) for the host call stacks.
 
 ## Testing conventions
 - Small work on login is OK (pytest, small matrices); analysis/conversion of big matrices in a CPU job (the `--eigs`

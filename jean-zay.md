@@ -33,3 +33,12 @@ Add here everyhting you need to know about my account or about how jeanzay works
 - The Slurm controller is sometimes very slow: `squeue`/`scancel` can hang > 60 s. Wrap them in `timeout 100`.
 - Cancelled jobs stay `COMPLETING` in `squeue` for a while.
 - Pending reasons seen: `Priority`, `QOSGrpGRES` (group GPU quota), `QOSMaxCpuPerJobLimit`.
+- HOME was 100% full on 2026-12-03: `hf upload` then fails with `MerkleDB Shard error: File I/O error` (xet chunk
+  cache in `~/.cache/huggingface/xet`). Set `HF_XET_CACHE` under `$WORK` (token can stay in `HF_HOME`).
+- Nsight Systems: `$CUDA_HOME/bin/nsys` (2024.6 with CUDA 12.8). On H100 nodes perf_event_paranoid=2: process-tree
+  CPU sampling works (`--sample=process-tree --backtrace=lbr`), system-wide does not. `--sampling-frequency` does not
+  exist in this version. Set `TMPDIR=$SCRATCH/tmp` (the raw `.qdstrm` goes there; TMPDIR is empty in jobs). A report
+  is only written when the profiled process ends normally: a killed step leaves an incomplete `.qdstrm` that
+  `QdstrmImporter` refuses. Big traces (GB) take minutes to flush; run `nsys stats`/sqlite queries in a job.
+- `pkill -f PATTERN` / `pgrep -f` from a shell whose own command line contains PATTERN kills/matches that shell
+  (exit 144): use a bracket trick (`pgrep -f "nsys-ru[n]"`) or kill by PID.
