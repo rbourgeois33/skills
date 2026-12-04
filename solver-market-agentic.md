@@ -91,7 +91,10 @@
   to `matrices/<name>/results/<gpu>/<lib>/reasoning.md`), tol, solves_per_setup, budget, agent_model, agent_effort,
   versions (lib's own stack), sma_commit, date. No per-run deck files. Card `## Results` = best valid per (matrix,
   gpu, lib) + TRUST, generated. Timings as measured in the campaigns (user: no head-to-head); expert ref = its
-  shared-node run. One campaign per library. Builder: `$SMA_WORK/dataset-tools-add_runs.py` (edit MATRIX/campaign names).
+  shared-node run. One campaign per library. Builder: `python $SMA_WORK/dataset-tools-add_runs.py MATRIX` (SETS dict:
+  campaign prefix + expert = run id, or a row from TRUST's .TU timing file with a `note`, e.g. P0_2592000 on NVIDIA =
+  AmgX from OpenMP_Iterateur_BENCH_AmgX.TU.jean-zay_cc90 (rtol 5e-4), speedup null, card footnote `*`).
+  The user wants the note short: "NOT reproducible with sma (AmgX is not portable): TRUST's own timing."
 - Upload: `module load pytorch-gpu/py3/2.8.0; export HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else hf reads
   $WORK/.cache/huggingface and fails 401 "Not logged in").
 - Decks `matrices/<name>/trust_{nvidia,amd}.yaml` mirror TRUST's hand-tuned pressure solver per vendor (backend differs
