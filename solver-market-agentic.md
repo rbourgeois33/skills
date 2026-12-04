@@ -14,8 +14,8 @@
   through `drivers/common/sma_gpu.hpp` (gpu::alloc/to_device/sync/mem_info/...), CMake switch
   `drivers/common/sma_gpu.cmake`. One shared `spack/spack.yaml.in` (since 2026-12-03, see Spack on Jean Zay); every `@X_PREFIX@`
   of packages.yaml.in is filled from `SMA_X_PREFIX`. gpu_support.yaml lists keyed `{cuda, hip}` (aijhipsparse,
-  hip vectors, hipsparse factor). Results record `gpu_driver` (nvidia-smi or rocm-smi); dataset adds
-  `gpu_toolkit` + `gpu_driver`. tests/conftest.py pins backend cuda.
+  hip vectors, hipsparse factor). Results record `gpu_driver` (nvidia-smi or rocm-smi) and
+  `gpu_toolkit`. tests/conftest.py pins backend cuda.
 - **GPU-aware MPI ALWAYS, every machine** (user rule): hypre `+gpu-aware-mpi` in spack/spack.yaml.in (all
   machines). Tpetra is built with TPETRA_ASSUME_GPU_AWARE_MPI by default on GPU; PETSc defaults use_gpu_aware_mpi=1.
 - Profiles `machines/adastra-mi250` (gfx90a, zen3, 8 cores/GCD) and `adastra-mi300` (gfx942 DISCRETE mode, not
@@ -70,6 +70,35 @@
   says SHARED (accepted by the user; runs are labelled `shared`). MI250 1-GCD jobs are really shared (billing 16).
 - Kokkos prints "running kernels for MI300X (discrete GPU) on a MI300A (APU)": expected (discrete mode).
 
+## Public HF dataset (2026-12-04, all asked to me)
+- `moletteremi/solver-market-agentic-database` (CC-BY-4.0), local copy `$SMA_WORK/dataset`. **Matrices only**: no runs,
+  no best, no leaderboard (removed 2026-12-04; local copies in `$SMA_WORK/dataset-removed-20261204/`).
+- **sma has no publishing code any more** (pull/add-matrix/refresh-matrix/add-campaign/build/publish, card generator,
+  path scrubbing, excluded runs: all removed). Only `sma dataset get NAME`. The user edits and publishes by hand: never
+  publish to HF myself. Upload recipe for the user, one commit (uploads the small files, deletes the patterns):
+  `hf upload moletteremi/solver-market-agentic-database $SMA_WORK/dataset . --repo-type dataset --include README.md
+  matrices.jsonl "matrices/*/info.json" "matrices/*/*.yaml" --delete PATTERN...` (with $SMA_HF_SETUP and HF_XET_CACHE).
+- Card (README.md, written by hand): one Matrices table: matrix | rows | nonzeros | binary size (A.csr, not the mtx) |
+  origin | TRUST input deck | sma deck NVIDIA | sma deck AMD. No detected blocks. Unknown provenance = `?`.
+- matrices.jsonl / info.json: no blocks_detected, mtx_bytes, mtx_gz_bytes, also_from; fields csr_bytes,
+  trust_input_deck, sma_decks {nvidia, amd} (path or note). info.json keeps `analysis`: `get` writes analysis.json from it.
+- Decks `matrices/<name>/trust_{nvidia,amd}.yaml` mirror TRUST's hand-tuned pressure solver per vendor (backend differs
+  even when the solver does not: aijcusparse/cuda vs aijhipsparse/hip). Tolerance is NOT in the deck (campaign --tol).
+  They are host setup for sma (fieldsplit, PCHYPRE): runnable at k=0 only.
+- What TRUST 1.9.9 `AMG GCP` builds (src/Kernel/Math/SolvSys/Solv_AMG.cpp): CUDA 1 rank -> BoomerAMG, CUDA >1 rank ->
+  AmgX, ROCm -> BoomerAMG (gfx1100: kokkos backend); 2 blocks (VEF P0/P1) -> PCFIELDSPLIT additive, per block
+  `pc_type hypre boomeramg strong_threshold 0.1` + `pc_mg_galerkin_mat_product_algorithm hypre`, rest = PETSc GPU defaults;
+  1 block -> PMIS, ext+i, l1scaled-Jacobi, no_CF, threshold 0.3, `mat_type hypre`; CG falls back to GMRES on divergence;
+  `TRUST_AMG` env overrides. Always cg + `ksp_norm_type unpreconditioned`. Tests that do NOT use AMG GCP: OpenMP_Iterateur
+  (check_perf.sh runs `_BENCH_AmgX` native AmgX on NVIDIA -> "no sma equivalent, because AmgX is not portable";
+  `_BENCH_PETSc` = `petsc gcp { precond boomeramg }` -> threshold 0.7 on AMD).
+- Provenance of the TRUST matrices: `/lustre/fsn1/projects/rech/pri/ujq29su/trust-matrices/<case>/` (modified
+  `*_MATRIX.data`, `*.out_err` with the exact `[AMG] Creating solver: ...` line, summary.tsv, ingest.sh, compare.py).
+  `<test>_BENCH.data` = `<test>.data` with the fine Nombre_de_Noeuds uncommented (check_perf.sh); `_BENCH_AMD.data` decks
+  are for AMD weak scaling only. DomainFlowLES: the saved matrix is problem pb_box (rtol 1e-6), same as BENCH_AMD.
+  ColdLegMixing: only the BENCH matrix (2610241) is kept. P0 2592000 = OpenMP_Iterateur_BENCH (same as aij_2592000).
+  trust_vdf_8000000 (sbaij_VDF_8000000.mtx + mat_rhs1.mtx): TRUST deck unknown.
+
 ## Spack on Adastra (learned the hard way, 2026-12-01)
 - cray-mpich external: declare `dependencies: [{id: cray-pmi}, {id: libfabric}]` (+ `id:` on those externals),
   else MPI tests fail to link (libfabric.so.1 not found). See adastra.md.
@@ -91,7 +120,7 @@
 - Machine profile = `machines/jean-zay/{env.sh,packages.yaml.in,cpu.slurm,gpu.slurm}`; every job goes through
   `sma/slurm.py` (`--job-name`, logs `$SMA_WORK/logs/%x-%j.out`). Commands: `sma prepare MATRIX --out DIR`
   (CPU job, waits), `sma build [--drivers]` (CPU concretize job + GPU install job), `sma campaign ...`,
-  `sma dataset pull|get NAME|add-matrix|add-campaign|build|publish` (`sma-dataset` is gone; `get` replaces the
+  `sma dataset get NAME` (the only dataset command since 2026-12-04, see "Public HF dataset"; it replaces the
   manual hf download + prepare and checks sha256).
 - compil_h100 is ALWAYS full: never use it (user, 2026-12-02); `machines/jean-zay/cpu.slurm` is a shared H100 job.
   GPU nodes are offline: since 2026-12-03 plain `sma build` handles it (bootstrap + fetch on login, concretize
@@ -182,7 +211,8 @@
   (enums/bools). The catalogue parser missed the 3rd until 2026-11-30 (545 -> 1159 options).
 - Tests: `pytest` from `pip install --target $SMA_WORK/pylib` (PYTHONPATH set by env.sh: source it first).
   GPU smoke system: `$SMA_WORK/data/jel_bous_coarse_P0P1` (11,499 rows, TRUST JEL_bous 4x4x26, split at 9000;
-  not in git/HF). After an analysis change: re-analyze in a CPU job, then `sma dataset refresh-matrix NAME`.
+  not in git/HF). After an analysis change: re-analyze in a CPU job, then put the new analysis in the dataset's
+  `matrices/<name>/info.json` (`analysis`) by hand (no refresh command since 2026-12-04).
 - After rebuilding a driver, restart the worker (servers are long-lived and keep the old binary).
 - Driver hygiene (2026-11-30): the dispatcher restarts a driver after ANY library error (a PETSc error or a device
   OOM left state that hung the next run 930 s, leaked GPU memory, or gave `invalid device ordinal`).
@@ -274,8 +304,8 @@
   `module load pytorch-gpu/py3/2.8.0; HF_HOME=~/.cache/huggingface hf download moletteremi/solver-market-agentic-database
   --repo-type dataset --include "matrices/<name>/*" --local-dir DIR`, then gunzip A.mtx.gz + prepare (now: `sma dataset get NAME`).
   sha256 of A.csr/b.vec matched info.json both directly and after re-preparing from the .mtx.
-  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: `sma dataset publish` (needs
-  `hf auth whoami` = dataset owner, with $SMA_HF_SETUP loaded).
+  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: by hand, by the user only
+  (see "Public HF dataset").
 - Run it detached: `tmux new -d -s NAME "...; sma campaign ... | tee LOG"`.
 - `$SMA_WORK/campaigns/trust-petsc-hypre-P0_2592000`: agent stopped after 42/100 (DONE: plateau), ~22 min.
   Best PETSc CG + GAMG agg: 13.6 ms, 8 its (threshold 0.01, MIS min-degree ordering, Jacobi-Chebyshev degree 1,
@@ -285,7 +315,7 @@
   boomeramg 32.6 ms (13.7 its) / TRUST sa-amg defaults 12.1 ms (5.9 its) / sa-amg + sma options in `cli { }` 10.4 ms (7 its).
   Most of the gain is boomeramg -> sa-amg; sma tuning adds -15%. All options known to TRUST's PETSc ("no unused options").
 - Pushed as TRUST branch `rbs/bench-petsc-tuned-gamg` (gitlab.com, .data only). Dataset published with the campaign
-  (new leaderboard row k=0 tol=5e-4). Validation + nsys dirs: `/lustre/fsn1/projects/rech/pri/ujq29su/trust-gamg-validate/`.
+  (new leaderboard row k=0 tol=5e-4; results removed from the dataset 2026-12-04). Validation + nsys dirs: `/lustre/fsn1/projects/rech/pri/ujq29su/trust-gamg-validate/`.
 - nsys (exclusive H100, v1.9.8, 10 steps; `trust-gamg-validate/nsys_{boomeramg,gamg}/`): median solve call 34.1 -> 9.95 ms,
   first call (setup) 8.6 -> 5.0 s, kernel launches 40k -> 12k. boomeramg time is cuSPARSE SpMV (~52%) + hypre vector
   kernels; tuned GAMG's top kernel is a CUB radix sort in the one-time setup.
