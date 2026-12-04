@@ -85,9 +85,10 @@
 - matrices.jsonl (viewer) columns exactly: name, nrows, nnz, origin, files, csr_bytes, sma_decks, rhs_projection,
   symmetric, positive_diagonal, offdiag_positive, nnz_per_row_mean, bandwidth. Never: source file names, blocks /
   block-detector hints, system_sha256, trust_input_deck. info.json = row + system_sha256 (`get` checks it) + analysis.
-- Results (planned 2026-12-04, not yet pushed): `results.jsonl` (2nd config), one row per (matrix, GPU, lib) campaign
+- Results (pushed 2026-12-04, first: trust_vef_P0P1_2827009 on H100): `results.jsonl` (2nd config), one row per (matrix, GPU, lib) campaign
   winner + one `kind: expert` row (TRUST deck); winner deck + reasoning.md in `matrices/<name>/results/<gpu>/<lib>/`;
-  timings from a final head-to-head (all decks, one job, one exclusive node); versions = the lib's own stack.
+  timings = each campaign's own best run (user: no head-to-head), expert = its run on a shared node like the
+  campaigns; card table `## Results`; versions = the lib's own stack. Builder: rows per the existing results.jsonl.
   One campaign per library (`sma campaign --lib`, required since 87714e5).
 - Upload: `module load pytorch-gpu/py3/2.8.0; export HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else hf reads
   $WORK/.cache/huggingface and fails 401 "Not logged in").
