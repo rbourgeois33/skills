@@ -74,14 +74,23 @@
 - `moletteremi/solver-market-agentic-database` (CC-BY-4.0), local copy `$SMA_WORK/dataset`. **Matrices only**: no runs,
   no best, no leaderboard (removed 2026-12-04; local copies in `$SMA_WORK/dataset-removed-20261204/`).
 - **sma has no publishing code any more** (pull/add-matrix/refresh-matrix/add-campaign/build/publish, card generator,
-  path scrubbing, excluded runs: all removed). Only `sma dataset get NAME`. The user edits and publishes by hand: never
-  publish to HF myself. Upload recipe for the user, one commit (uploads the small files, deletes the patterns):
+  path scrubbing, excluded runs: all removed). Only `sma dataset get NAME`. The user edits and publishes by hand: publish to HF
+  only when the user explicitly asks. Upload recipe for the user, one commit (uploads the small files, deletes the patterns):
   `hf upload moletteremi/solver-market-agentic-database $SMA_WORK/dataset . --repo-type dataset --include README.md
   matrices.jsonl "matrices/*/info.json" "matrices/*/*.yaml" --delete PATTERN...` (with $SMA_HF_SETUP and HF_XET_CACHE).
 - Card (README.md, written by hand): one Matrices table: matrix | rows | nonzeros | binary size (A.csr, not the mtx) |
-  origin | TRUST input deck | sma deck NVIDIA | sma deck AMD. No detected blocks. Unknown provenance = `?`.
-- matrices.jsonl / info.json: no blocks_detected, mtx_bytes, mtx_gz_bytes, also_from; fields csr_bytes,
-  trust_input_deck, sma_decks {nvidia, amd} (path or note). info.json keeps `analysis`: `get` writes analysis.json from it.
+  origin | sma deck NVIDIA | sma deck AMD. No notes under it, no TRUST input-deck column. Unknown = `?`.
+- origin = `TRUST 1.9.9_beta, <VDF|VEF> <P0|P0P1>, <test case>` only (never "VEFPreP1B", no matrix metadata;
+  VDF 8000000 = `TRUST 1.9.9_beta, VDF P0, ?`). The user wants one stored linear system + metadata about its nature.
+- matrices.jsonl (viewer) columns exactly: name, nrows, nnz, origin, files, csr_bytes, sma_decks, rhs_projection,
+  symmetric, positive_diagonal, offdiag_positive, nnz_per_row_mean, bandwidth. Never: source file names, blocks /
+  block-detector hints, system_sha256, trust_input_deck. info.json = row + system_sha256 (`get` checks it) + analysis.
+- Results (planned 2026-12-04, not yet pushed): `results.jsonl` (2nd config), one row per (matrix, GPU, lib) campaign
+  winner + one `kind: expert` row (TRUST deck); winner deck + reasoning.md in `matrices/<name>/results/<gpu>/<lib>/`;
+  timings from a final head-to-head (all decks, one job, one exclusive node); versions = the lib's own stack.
+  One campaign per library (`sma campaign --lib`, required since 87714e5).
+- Upload: `module load pytorch-gpu/py3/2.8.0; export HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else hf reads
+  $WORK/.cache/huggingface and fails 401 "Not logged in").
 - Decks `matrices/<name>/trust_{nvidia,amd}.yaml` mirror TRUST's hand-tuned pressure solver per vendor (backend differs
   even when the solver does not: aijcusparse/cuda vs aijhipsparse/hip). Tolerance is NOT in the deck (campaign --tol).
   They are host setup for sma (fieldsplit, PCHYPRE): runnable at k=0 only.
