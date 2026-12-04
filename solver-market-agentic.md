@@ -85,11 +85,13 @@
 - matrices.jsonl (viewer) columns exactly: name, nrows, nnz, origin, files, csr_bytes, sma_decks, rhs_projection,
   symmetric, positive_diagonal, offdiag_positive, nnz_per_row_mean, bandwidth. Never: source file names, blocks /
   block-detector hints, system_sha256, trust_input_deck. info.json = row + system_sha256 (`get` checks it) + analysis.
-- Results (pushed 2026-12-04, first: trust_vef_P0P1_2827009 on H100): `results.jsonl` (2nd config), one row per (matrix, GPU, lib) campaign
-  winner + one `kind: expert` row (TRUST deck); winner deck + reasoning.md in `matrices/<name>/results/<gpu>/<lib>/`;
-  timings = each campaign's own best run (user: no head-to-head), expert = its run on a shared node like the
-  campaigns; card table `## Results`; versions = the lib's own stack. Builder: rows per the existing results.jsonl.
-  One campaign per library (`sma campaign --lib`, required since 87714e5).
+- Results (2026-12-04): `results.jsonl` (viewer config "results") = EVERY charged run of every campaign + the
+  expert run (`kind` agent|expert), cols: matrix, gpu, lib, kind, run, valid, failure (short, path-free reason),
+  solve_ms, setup_ms, iterations, true_relres, peak_mem_gib, speedup_vs_expert, deck (inline YAML), reasoning (link
+  to `matrices/<name>/results/<gpu>/<lib>/reasoning.md`), tol, solves_per_setup, budget, agent_model, agent_effort,
+  versions (lib's own stack), sma_commit, date. No per-run deck files. Card `## Results` = best valid per (matrix,
+  gpu, lib) + TRUST, generated. Timings as measured in the campaigns (user: no head-to-head); expert ref = its
+  shared-node run. One campaign per library. Builder: `$SMA_WORK/dataset-tools-add_runs.py` (edit MATRIX/campaign names).
 - Upload: `module load pytorch-gpu/py3/2.8.0; export HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else hf reads
   $WORK/.cache/huggingface and fails 401 "Not logged in").
 - Decks `matrices/<name>/trust_{nvidia,amd}.yaml` mirror TRUST's hand-tuned pressure solver per vendor (backend differs
