@@ -106,3 +106,22 @@
   touch .start; (cd MonoDir_mpi_semi_opt/src && $TRUST_MAKE); [ exec/TRUST_mpi_semi_opt -nt .start ] || exit 1
   lance_test -ctest $exec_semi_opt
   ```
+## Weak scaling study on Jean-Zay (tests/GPU/OpenMP_Iterateur/weak_scaling.sh, 2026-12)
+- Work on a copy: `cd $SCRATCH/trust-weak-scaling; source $TRUST_ROOT/env_TRUST.sh; trust -copy OpenMP_Iterateur`
+  (the script takes the case name from the directory name). On jean-zay it uses `OpenMP_Iterateur_BENCH_NVIDIA.data`:
+  `Nombre_de_Noeuds 31 31 10` = 30*30*9*40*8 = 2,592,000 elements = P0 pressure DOF per GPU.
+- The script only grows the mesh by 8x (`Raffiner_isotrope_parallele` inserted before `Scatter`). For 2x steps
+  (N = 8^k * r, r=1,2,4): k parallel refinements + base mesh 61x31x10 (r=2) / 61x61x10 (r=4), same domain
+  (user's choice: finer cells, not a bigger domain). DOF = 2.592M * N exactly, as in the previous studies.
+- Run the script from the login node: `trust CASE N` on a jean-zay GPU build **submits one sbatch job per run and
+  polls squeue until it ends** (bin/trust sbatch_interactif); `make_PAR.data` also submits the sequential partition
+  as a 1-proc job. Jobs from `env_src/HOST_jean-zay.sh`: `--exclusive`, `--gres=gpu:4`, `-c 24`, `-n N`, account =
+  first of `aih` groups -> `aih@h100` (user OK with any account that has H100 hours), qos dev `-t 120` if N<=32 else
+  t3 `-t 1200`. Local patch (never commit) for honest limits: `[ "$TRUST_JZ_TIME" != "" ] && cpu=$TRUST_JZ_TIME`
+  after the qos line, `export TRUST_JZ_TIME=<minutes>` in the driver.
+- `qos_gpu_h100-t3` caps a job at 512 GPUs (`sacctmgr show qos`): 1024-GPU runs are impossible without a special QoS.
+- `qos_gpu_h100-dev` on aih is often blocked by `QOSGrpGRES` (group quota of 128 GPUs shared by the aih project).
+- `solveur_pression AMG GCP { precond boomeramg rtol 5.e-4 impr }` is valid (Solv_AMG: P0 only -> a single
+  BoomerAMG PMIS/ext+i/l1-Jacobi through PETSc; `impr` adds the hypre statistics).
+- Results go to the "Weak scaling TRUST" Google Sheet (row `Claude: HERE`), columns
+  P | DOF | Time/dt[s] | Linear solver | The rest (TRUST) | MDOF/s | Iters | DRAM[Gb] | ms/Iter | AMG max lvl.
