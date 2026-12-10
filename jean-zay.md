@@ -9,6 +9,7 @@ Add here everyhting you need to know about my account or about how jeanzay works
 - **The compil partitions (`compil`, `compil_h100`) are always full (user, 2026-12-02): never submit there. Build in a
   shared 1-GPU job instead** (`-C h100 --qos=qos_gpu_h100-dev --gres=gpu:1`, not exclusive). GPU nodes are offline:
   do the downloads first on the login node (git clone, CPM/FetchContent pre-fetch, `spack fetch`), then build in the job.
+- CPU hours: `trt` has none. Use `aih@cpu` (project 101137, ~10.5M h.cpu shared with `srs@cpu`; aih has the better fairshare), `--partition=cpu_p1 --qos=qos_cpu-t3` (20 h), 40 cores/node. The user OK'd any allocation that still has hours (2026-12-09).
 - Unix groups: `pri`, `trt`. GPU hours for TRUST work: `-A trt@h100 -C h100`. One GPU is enough for build+tests: `--gres=gpu:1` (H100 node = 4 GPUs, 96 cores / 192 threads).
 - Work dir: `/lustre/fswork/projects/rech/pri/ujq29su`; TRUST tmp/test dir: `/lustre/fsn1/projects/rech/pri/ujq29su/.tmp_TRUST_ujq29su`.
 
@@ -24,7 +25,9 @@ Add here everyhting you need to know about my account or about how jeanzay works
 - Login nodes are cascadelake; compil_h100 (jean-zay12) and H100 nodes are sapphirerapids (Xeon 8468): build H100 software on an H100 node (shared GPU job).
 - `openmpi/4.1.x-cuda` modules have compiler prereqs: 4.1.6-cuda works with gcc/13.3.0; 4.1.8-cuda needs gcc 11.5/14.2/15.2 or nvidia-compilers.
 - Watch jobs with `sacct -X -j ID -o State` (squeue forgets finished jobs, a watcher based on squeue missed a failure).
-- Hostnames: login `jean-zay*`, H100 compute nodes `jzxh*` (e.g. `jzxh202`).
+- Hostnames: login `jean-zay*`, H100 compute nodes `jzxh*` (e.g. `jzxh202`), CPU compute nodes `r<rack>i<n>n<n>` (e.g. `r2i0n2`).
+- CPU compute nodes (cpu_p1) lack `cmake` (login has `/usr/bin/cmake` 3.26.5) and `patch` (login `/usr/bin/patch`, copied to `$WORK/tools/bin`); they do have `/usr/bin/swig`.
+- Inside a job with `--ntasks=1 --cpus-per-task=N`, `srun` refuses to launch (`cpus-per-task set by two different environment variables`): for MPI steps allocate `--ntasks=N --cpus-per-task=1`.
 - Compute nodes have fewer system packages than login: no `swig` (login has `/usr/bin/swig`), no python3 headers in `/usr/include`.
 - Module `python/3.11.5` = anaconda env `/lustre/fshomisc/sup/pub/anaconda-py3/2024.06/envs/python-3.11.5` (has libpython + headers), but CMake's legacy `FindPythonLibs` cannot find it (on Linux it doesn't derive `<prefix>/lib` from PATH, module sets no `CMAKE_PREFIX_PATH`).
 - Sourcing envs/modules in a batch job prints `conda.sh: No such file or directory` / `conda: command not found` and returns non-zero: don't use `set -e` around `source`.

@@ -90,11 +90,20 @@
   - lata_tools: its optional python binding (`loaderpython`, TRUST_Post_Loader) needs PythonLibs + SWIG -> fails on compute nodes. Patched locally: `Outils/lata_tools/src/build.sh` adds `-Dloaderpython=OFF` when `TRUST_WITHOUT_CONDA=1`, and `src/tests/test_tools.sh` skips the python loader test in that case. compare_lata etc. still build.
   - ICoCo fails (no SWIG). Decision: don't fix it, ctest doesn't need it.
   - Validation-form scan needs medcoupling python -> `TRUST_SKIP_SCAN_FORMS=1`.
-- Running tests inside a batch job:
-  - By default `bin/trust` on jean-zay **submits every test case as its own sbatch job** for GPU builds (`define_soumission_batch` in HOST_jean-zay.sh forces `soumission=1`). Inside a job this floods the queue (on `trt@h100`, qos_gpu_h100-dev) and all tests time out. Patched locally: at the end of `define_soumission_batch`: `[ "$SLURM_JOB_ID" != "" ] && soumission=999`.
+- Running tests inside a batch job (**always all tests in ONE job**, user 2026-12-10):
+  - By default `bin/trust` on jean-zay **submits every test case as its own sbatch job**: GPU builds `soumission=1` (every run), CPU builds `soumission=2` (every run with >= 2 procs), even from inside a job. Inside a job this floods the queue (GPU: all tests time out; CPU 2026-12-09: ~1500 stray `aih@cpu` jobs). Patched locally: in `define_soumission_batch` (HOST_jean-zay.sh, `env/` is a symlink to it): `[ "$SLURM_JOB_ID" != "" ] && soumission=999`. After starting tests, check `squeue -u $USER` / `sacct` for child jobs within minutes.
   - Parallel cases go through `bin/mpirun.sh` with `$Mpirun` = stub OpenMPI mpirun -> all fail. Use `export Mpirun=/usr/bin/srun` (mpirun.sh handles it as `srun -n N`) + `export SLURM_OVERLAP=1`, and allocate `--ntasks=24 --cpus-per-task=1`.
   - `make ctest_semi_optim` re-sources env_TRUST.sh and resets `Mpirun`: call `lance_test -ctest $exec_semi_opt` directly instead.
   - Confirmed 2026-11-25: srun parallel runs work inside the job with this setup.
+- **CPU build on Jean-Zay** (`$WORK/trust-code`, 2026-12-09/10; scripts `build_test_cpu.sh`, `ctest_cpu.sh` at the repo root):
+  - Account `aih@cpu` (trt has no CPU hours), `--partition=cpu_p1 --qos=qos_cpu-t3`, 1 node, **`--ntasks=40 --cpus-per-task=1`**.
+    With `--ntasks=1 --cpus-per-task=40` every srun inside the job dies: `srun: fatal: cpus-per-task set by two different environment variables SLURM_CPUS_PER_TASK=1 != SLURM_TRES_PER_TASK=cpu=40`.
+  - Configure: same line as H100 without `-cuda=cc90`. Never on login: cc1plus gets OOM-killed there (kokkos-kernels).
+  - Local patches needed (never committed): HOST.env maps CPU node names `r[0-9]i[0-9]n*` to `HOST=jean-zay` (like `jzx`);
+    HOST_jean-zay.sh CPU module line + `cmake/3.31.4 python/3.11.5` (CPU nodes have no cmake; system python3 has no
+    Python.h -> MEDCoupling CMake fails `PythonLibs NOT Found`); the lata_tools `-Dloaderpython=OFF` patch; the soumission patch above.
+  - CPU nodes have no `patch` command (MEDCoupling install.sh needs it): login's `/usr/bin/patch` copied to `$WORK/tools/bin`, prepended to PATH in the job.
+  - Timing (40 cores): third-party libs + `make optim` ~55 min, then `make semi_optim` ~20 min more. `make` rc=2 only from lata_tools/ICoCo tools: judge by `exec/TRUST_mpi_*opt` timestamps. ICoCo builds OK on CPU (swig present on CPU nodes).
 - **Do NOT run the full test suite (1812 cases) on Jean-Zay**: too long (~5 h per run at -j8 on 1 GPU). The user runs the full suite on their side. For a dev, run only the case(s) the user names, e.g. `trust -exe $exec_semi_opt -check JEL_bous` (`-exe` is needed: the default binary is `TRUST_mpi_opt`).
 - If a ctest run is ever needed: `lance_test` runs `ctest -j$TRUST_NB_PHYSICAL_CORES` = 96 (whole node) -> overload of 1 GPU, timeouts, orphaned srun steps that snowball. Set `export TRUST_NB_PHYSICAL_CORES=8` (measured: -j8 faster than -j24 on 1 H100). CUDA MPS is forbidden on Jean-Zay (`nvidia-cuda-mps-control: Permission denied`).
 - Inspect a running job from login: `srun --jobid=<id> --overlap -n1 <cmd>` (ssh to compute nodes is refused).
