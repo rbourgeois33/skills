@@ -76,8 +76,7 @@
   **`sma dataset add-study CAMPAIGN_DIR... [--expert DIR:RUN_ID --expert-label TEXT]` then `sma dataset push --yes
   --message M`** (sma/publish.py, docs/dataset.md "Publishing a study"). Designed so an agent publishes without
   thinking: add-study refreshes the small files from HF first (`--offline` skips), finds the matrix by sha256 (results
-  may ONLY refer to dataset matrices), replaces rows of the same (matrix, gpu, lib, kind), regenerates the card
-  between `<!-- sma:matrices -->` / `<!-- sma:results -->` markers, prints the push command. push lists, asks y/N
+  may ONLY refer to dataset matrices), replaces rows of the same (matrix, gpu, lib, kind), prints the push command. push lists, asks y/N
   (`--yes`), deletes only run files of local studies gone locally + explicit `--delete PATH`. Still: push to HF only
   when the user asks. Old hand scripts `$SMA_WORK/dataset-tools-*.py` are obsolete.
 - HF page = card (README.md, markdown: relative links work) + viewer (the .jsonl files, every column; a string is
@@ -89,10 +88,12 @@
   TRUST AmgX timing row was dropped). Failed runs kept.
 - Run files `matrices/<m>/results/<gpu>/<lib>/runs/<run>.yaml` (expert: `.../<lib>/expert/<run>.yaml`) = comment
   header (result, versions, the config in the library's own input form for external code) + the sma deck, runnable as
-  is. GPU folder from the GPU name (h100, mi250x). Card: SQL section (DuckDB / HF SQL console on `hf://datasets/...`).
+  is. GPU folder from the GPU name (h100, mi250x).
+- Card (README.md, by hand) = RAW DATA ONLY (user, 2026-12-10): header (license, viewer subsets), intro, column
+  meanings, SQL examples (DuckDB / HF SQL console on `hf://datasets/...`). No matrix/results tables. DuckDB on login:
+  `duckdb.connect(config={'extension_directory': <not HOME>})` (HOME quota full -> httpfs install fails).
 - matrices.jsonl: `sma_decks` renamed `expert_decks` ({nvidia, amd}: full URL, `?`, or text e.g. AmgX not portable);
-  files `matrices/<m>/expert_{nvidia,amd}.yaml` (were trust_*.yaml) must stay valid sma decks. Card columns
-  "expert deck NVIDIA/AMD". origin = `TRUST 1.9.9_beta, <VDF|VEF> <P0|P0P1>, <test case>` only. Never in the tables:
+  files `matrices/<m>/expert_{nvidia,amd}.yaml` (were trust_*.yaml) must stay valid sma decks. origin = `TRUST 1.9.9_beta, <VDF|VEF> <P0|P0P1>, <test case>` only. Never in the tables:
   source file names, block hints, system_sha256 (info.json only), TRUST input decks.
 - Upload token: hf() sets HF_HOME=~/.cache/huggingface (token there); a bare `hf` from $WORK needs
   `HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else 401). pip/hf downloads on login can hit transient proxy 500s.
