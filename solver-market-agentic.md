@@ -70,36 +70,42 @@
   says SHARED (accepted by the user; runs are labelled `shared`). MI250 1-GCD jobs are really shared (billing 16).
 - Kokkos prints "running kernels for MI300X (discrete GPU) on a MI300A (APU)": expected (discrete mode).
 
-## Public HF dataset (2026-12-04, all asked to me)
-- `moletteremi/solver-market-agentic-database` (CC-BY-4.0), local copy `$SMA_WORK/dataset`. **Matrices only**: no runs,
-  no best, no leaderboard (removed 2026-12-04; local copies in `$SMA_WORK/dataset-removed-20261204/`).
-- **sma has no publishing code any more** (pull/add-matrix/refresh-matrix/add-campaign/build/publish, card generator,
-  path scrubbing, excluded runs: all removed). Only `sma dataset get NAME`. The user edits and publishes by hand: publish to HF
-  only when the user explicitly asks. Upload recipe for the user, one commit (uploads the small files, deletes the patterns):
-  `hf upload moletteremi/solver-market-agentic-database $SMA_WORK/dataset . --repo-type dataset --include README.md
-  matrices.jsonl "matrices/*/info.json" "matrices/*/*.yaml" --delete PATTERN...` (with $SMA_HF_SETUP and HF_XET_CACHE).
-- Card (README.md, written by hand): one Matrices table: matrix | rows | nonzeros | binary size (A.csr, not the mtx) |
-  origin | sma deck NVIDIA | sma deck AMD. No notes under it, no TRUST input-deck column. Unknown = `?`.
-- origin = `TRUST 1.9.9_beta, <VDF|VEF> <P0|P0P1>, <test case>` only (never "VEFPreP1B", no matrix metadata;
-  VDF 8000000 = `TRUST 1.9.9_beta, VDF P0, ?`). The user wants one stored linear system + metadata about its nature.
-- matrices.jsonl (viewer) columns exactly: name, nrows, nnz, origin, files, csr_bytes, sma_decks, rhs_projection,
-  symmetric, positive_diagonal, offdiag_positive, nnz_per_row_mean, bandwidth. Never: source file names, blocks /
-  block-detector hints, system_sha256, trust_input_deck. info.json = row + system_sha256 (`get` checks it) + analysis.
-- Results (2026-12-04): `results.jsonl` (viewer config "results") = EVERY charged run of every campaign + the
-  expert run (`kind` agent|expert), cols: matrix, gpu, lib, kind, run, valid, failure (short, path-free reason),
-  solve_ms, setup_ms, iterations, true_relres, peak_mem_gib, speedup_vs_expert, deck (inline YAML), reasoning (link
-  to `matrices/<name>/results/<gpu>/<lib>/reasoning.md`), tol, solves_per_setup, budget, agent_model, agent_effort,
-  versions (lib's own stack), sma_commit, date. No per-run deck files. Card `## Results` = best valid per (matrix,
-  gpu, lib) + TRUST, generated. Timings as measured in the campaigns (user: no head-to-head); expert ref = its
-  shared-node run. One campaign per library. Builder: `python $SMA_WORK/dataset-tools-add_runs.py MATRIX` (SETS dict:
-  campaign prefix + expert = run id, or a row from TRUST's .TU timing file with a `note`, e.g. P0_2592000 on NVIDIA =
-  AmgX from OpenMP_Iterateur_BENCH_AmgX.TU.jean-zay_cc90 (rtol 5e-4), speedup null, card footnote `*`).
-  The user wants the note short: "NOT reproducible with sma (AmgX is not portable): TRUST's own timing."
-- Upload: `module load pytorch-gpu/py3/2.8.0; export HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else hf reads
-  $WORK/.cache/huggingface and fails 401 "Not logged in").
-- Decks `matrices/<name>/trust_{nvidia,amd}.yaml` mirror TRUST's hand-tuned pressure solver per vendor (backend differs
-  even when the solver does not: aijcusparse/cuda vs aijhipsparse/hip). Tolerance is NOT in the deck (campaign --tol).
-  They are host setup for sma (fieldsplit, PCHYPRE): runnable at k=0 only.
+## Public HF dataset (redesigned 2026-12-10, all asked to me)
+- `moletteremi/solver-market-agentic-database` (CC-BY-4.0), local copy `$SMA_WORK/dataset` (backup of the
+  pre-2026-12-10 small files: `$SMA_WORK/dataset-backup-20261210/`). Matrices added by hand; results published with
+  **`sma dataset add-study CAMPAIGN_DIR... [--expert DIR:RUN_ID --expert-label TEXT]` then `sma dataset push --yes
+  --message M`** (sma/publish.py, docs/dataset.md "Publishing a study"). Designed so an agent publishes without
+  thinking: add-study refreshes the small files from HF first (`--offline` skips), finds the matrix by sha256 (results
+  may ONLY refer to dataset matrices), replaces rows of the same (matrix, gpu, lib, kind), regenerates the card
+  between `<!-- sma:matrices -->` / `<!-- sma:results -->` markers, prints the push command. push lists, asks y/N
+  (`--yes`), deletes only run files of local studies gone locally + explicit `--delete PATH`. Still: push to HF only
+  when the user asks. Old hand scripts `$SMA_WORK/dataset-tools-*.py` are obsolete.
+- HF page = card (README.md, markdown: relative links work) + viewer (the .jsonl files, every column; a string is
+  clickable ONLY if it is a full https URL; tiny floats are displayed as 0 -> true_relres stored as text "8.8e-09").
+- results.jsonl columns: matrix, gpu (full name), lib, kind (agent|expert), expert_label, run, valid, failure_reason,
+  solve_ms, setup_ms, iterations, true_relres (text), peak_mem_gib, speedup_vs_expert, deck (inline YAML),
+  deck_file + reasoning (full `.../blob/main/...` URLs), tol, solves_per_setup, budget, agent_model, agent_effort,
+  versions (journal `stack` filtered by the lib's deps), sma_commit, date. No `note`. Only runs measured by sma (the
+  TRUST AmgX timing row was dropped). Failed runs kept.
+- Run files `matrices/<m>/results/<gpu>/<lib>/runs/<run>.yaml` (expert: `.../<lib>/expert/<run>.yaml`) = comment
+  header (result, versions, the config in the library's own input form for external code) + the sma deck, runnable as
+  is. GPU folder from the GPU name (h100, mi250x). Card: SQL section (DuckDB / HF SQL console on `hf://datasets/...`).
+- matrices.jsonl: `sma_decks` renamed `expert_decks` ({nvidia, amd}: full URL, `?`, or text e.g. AmgX not portable);
+  files `matrices/<m>/expert_{nvidia,amd}.yaml` (were trust_*.yaml) must stay valid sma decks. Card columns
+  "expert deck NVIDIA/AMD". origin = `TRUST 1.9.9_beta, <VDF|VEF> <P0|P0P1>, <test case>` only. Never in the tables:
+  source file names, block hints, system_sha256 (info.json only), TRUST input decks.
+- Upload token: hf() sets HF_HOME=~/.cache/huggingface (token there); a bare `hf` from $WORK needs
+  `HF_TOKEN_PATH=$HOME/.cache/huggingface/token` (else 401). pip/hf downloads on login can hit transient proxy 500s.
+- Pitfall (2026-12-10): before claiming a library ignores / does not support a parameter, grep its sources in
+  `$SMA_WORK/share/sma/src/`. MueLu "half precision" IS a MueLu feature, read only by its Stratimikos adapter
+  (Thyra_MueLuPreconditionerFactory_def.hpp:313), not by CreateTpetraPreconditioner (our driver re-implements it).
+  Same for hypre: MGR/FSAI exist; a renderer that assumes BoomerAMG is our bug, not hypre's. Name the exact entry
+  point and file:line when explaining.
+- Pitfall: explain a design term (e.g. "run file") with a concrete example IN the question dialog: text written
+  before AskUserQuestion may be hidden while it is open.
+- Expert decks mirror TRUST's hand-tuned pressure solver per vendor (backend differs even when the solver does not:
+  aijcusparse/cuda vs aijhipsparse/hip). Tolerance is NOT in the deck (campaign --tol). Host setup for sma
+  (fieldsplit, PCHYPRE): runnable at k=0 only.
 - What TRUST 1.9.9 `AMG GCP` builds (src/Kernel/Math/SolvSys/Solv_AMG.cpp): CUDA 1 rank -> BoomerAMG, CUDA >1 rank ->
   AmgX, ROCm -> BoomerAMG (gfx1100: kokkos backend); 2 blocks (VEF P0/P1) -> PCFIELDSPLIT additive, per block
   `pc_type hypre boomeramg strong_threshold 0.1` + `pc_mg_galerkin_mat_product_algorithm hypre`, rest = PETSc GPU defaults;
@@ -135,7 +141,7 @@
 - Machine profile = `machines/jean-zay/{env.sh,packages.yaml.in,cpu.slurm,gpu.slurm}`; every job goes through
   `sma/slurm.py` (`--job-name`, logs `$SMA_WORK/logs/%x-%j.out`). Commands: `sma prepare MATRIX --out DIR`
   (CPU job, waits), `sma build [--drivers]` (CPU concretize job + GPU install job), `sma campaign ...`,
-  `sma dataset get NAME` (the only dataset command since 2026-12-04, see "Public HF dataset"; it replaces the
+  `sma dataset get NAME` (+ add-study / push since 2026-12-10, see "Public HF dataset"; get replaces the
   manual hf download + prepare and checks sha256).
 - compil_h100 is ALWAYS full: never use it (user, 2026-12-02); `machines/jean-zay/cpu.slurm` is a shared H100 job.
   GPU nodes are offline: since 2026-12-03 plain `sma build` handles it (bootstrap + fetch on login, concretize
@@ -319,7 +325,7 @@
   `module load pytorch-gpu/py3/2.8.0; HF_HOME=~/.cache/huggingface hf download moletteremi/solver-market-agentic-database
   --repo-type dataset --include "matrices/<name>/*" --local-dir DIR`, then gunzip A.mtx.gz + prepare (now: `sma dataset get NAME`).
   sha256 of A.csr/b.vec matched info.json both directly and after re-preparing from the .mtx.
-  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: by hand, by the user only
+  If `hf download` fails with a xet CAS error: `HF_HUB_DISABLE_XET=1`. Publishing: `sma dataset add-study` + `push`, only when the user asks
   (see "Public HF dataset").
 - Run it detached: `tmux new -d -s NAME "...; sma campaign ... | tee LOG"`.
 - `$SMA_WORK/campaigns/trust-petsc-hypre-P0_2592000`: agent stopped after 42/100 (DONE: plateau), ~22 min.
