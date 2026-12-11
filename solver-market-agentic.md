@@ -90,7 +90,8 @@
   header (result, versions, the config in the library's own input form for external code) + the sma deck, runnable as
   is. GPU folder from the GPU name (h100, mi250x).
 - Card (README.md, by hand) = RAW DATA ONLY (user, 2026-12-10): header (license, viewer subsets), intro, column
-  meanings, SQL examples (DuckDB / HF SQL console on `hf://datasets/...`). No matrix/results tables. DuckDB on login:
+  meanings, ONE SQL example (user, 2026-12-11): HF SQL Console, `FROM results`. `FROM 'hf://...'` FAILS in the
+  console ("file system operations are disabled"): never put hf:// queries on the card. No matrix/results tables. DuckDB on login:
   `duckdb.connect(config={'extension_directory': <not HOME>})` (HOME quota full -> httpfs install fails).
 - matrices.jsonl: `sma_decks` renamed `expert_decks` ({nvidia, amd}: full URL, `?`, or text e.g. AmgX not portable);
   files `matrices/<m>/expert_{nvidia,amd}.yaml` (were trust_*.yaml) must stay valid sma decks. origin = `TRUST 1.9.9_beta, <VDF|VEF> <P0|P0P1>, <test case>` only. Never in the tables:
