@@ -134,7 +134,19 @@
   t3 `-t 1200`. Local patch (never commit) for honest limits: `[ "$TRUST_JZ_TIME" != "" ] && cpu=$TRUST_JZ_TIME`
   after the qos line, `export TRUST_JZ_TIME=<minutes>` in the driver.
 - `qos_gpu_h100-t3` caps a job at 512 GPUs (`sacctmgr show qos`): 1024-GPU runs are impossible without a special QoS.
-- `qos_gpu_h100-dev` on aih is often blocked by `QOSGrpGRES` (group quota of 128 GPUs shared by the aih project).
+- `qos_gpu_h100-dev` is often blocked for many hours by `QOSGrpGRES`/`QOSGrpCpuLimit`: its 128-GPU/6144-CPU cap is
+  machine-wide (all users), so a 4-node dev job can wait 14 h+. With the user's OK, send every point to t3 instead:
+  second local patch line `[ "$TRUST_JZ_QOS" != "" ] && qos=qos_gpu$q-$TRUST_JZ_QOS` and `export TRUST_JZ_QOS=t3`
+  (unconditionally, not chained after an `&& [ test ]`). 2026-12 t3 waits: 1-16 nodes minutes, 32-64 nodes ~6-7 h,
+  128 nodes ~24 h; each run takes 1-3 min, so `TRUST_JZ_TIME=20` is plenty.
+- 512 GPUs = 128 nodes = exactly the t3 per-user cap (cpu=24576, gpu=512): it shows `QOSMaxCpuPerUserLimit` while any
+  other job of the user runs (e.g. sma workers); it starts once those end.
+- Restarting the driver: for the 1-GPU point the "done" test `[ $t.TU -nt $t.data ]` fails (the data file is
+  re-copied after the test), so it reruns 1 GPU and the failed rerun deletes its .TU. Fix the test (e.g. `[ -s $t.TU ]`)
+  before any restart; never edit the script while it runs (bash reads it incrementally).
+- One submission got `-A aih` instead of `aih@h100` (rejected: "Invalid account"); a transient `id` group lookup
+  failure in HOST_jean-zay.sh. Just resubmit.
+- Restore `env_src/HOST_jean-zay.sh` (`git checkout`) at the end.
 - `solveur_pression AMG GCP { precond boomeramg rtol 5.e-4 impr }` is valid (Solv_AMG: P0 only -> a single
   BoomerAMG PMIS/ext+i/l1-Jacobi through PETSc; `impr` adds the hypre statistics).
 - Results go to the "Weak scaling TRUST" Google Sheet (row `Claude: HERE`), columns
