@@ -69,7 +69,7 @@
 - MI300: a 1-GPU job lands in partition `mi300` and is billed the WHOLE node (4 APUs, 192 cpus) although sbatch
   says SHARED (accepted by the user; runs are labelled `shared`). MI250 1-GCD jobs are really shared (billing 16).
 - Kokkos prints "running kernels for MI300X (discrete GPU) on a MI300A (APU)": expected (discrete mode).
-- 2026-12-12: MI300 rebuilt from main (fe0e441) + branch `adastra-cpe2603` (NOT pushed yet, user's call; name is
+- 2026-12-12: MI300 rebuilt from main (fe0e441) + branch `adastra-cpe2603` (MERGED into main c0e02d8, pushed; name is
   historical: it stays on cpe/25.09): vendor-neutral GAMG example comment, HF_XET_CACHE in the Adastra env.sh, and a
   FIX: the Adastra packages.yaml.in header comment contained a placeholder (@X@) -> render stopped with "SMA_X is not
   set" (bug since 38fdb21, never hit because Adastra was not rebuilt). Symmetry NVIDIA/AMD of the 12-03..12-11 changes
