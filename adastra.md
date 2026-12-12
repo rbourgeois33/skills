@@ -55,6 +55,25 @@
 - **Compute nodes have NO internet.** Download on login (spack bootstrap, `spack fetch`), concretize and
   build from the caches in jobs.
 
+## CPE 26.03 / ROCm 7.2.4 (released 2026-12-10, announced as the new default; checked 2026-12-12)
+- cpe/26.03: cray-mpich 9.1.0, rocm/7.2.4 (`/opt/AMD/rocm-7.2.4`, AMD clang 22), cray-pmi 6.1.17, libfabric 2.3.1;
+  gcc-native/14, cmake/4.4.3, python/3.12.1 unchanged. Login still defaulted to cpe/25.09 on 2026-12-12. 25.09 stays supported.
+- **NOT usable for sma yet** (user decision: stay on 25.09): spack's trilinos recipe has
+  `conflicts("cxxstd=20", when="+rocm ^hip@7:")` (clang HIP bug llvm/llvm-project#184856: "reference to __host__
+  function 'deallocate' in __host__ __device__ function" in C++20 HIP code; fixed in llvm main 2026-03, per spack
+  only in ROCm >= 7.13, not 7.0-7.2). Trilinos 17 needs C++20, Kokkos 5 needs >= 20. Workaround
+  `-Xclang -fno-cuda-host-device-constexpr` was NOT tried. Re-check when CINES installs ROCm >= 7.13.
+- No mixing: cray-mpich 9.1.0 GTL links libamdhip64.so.7 (ROCm 7), 9.0.1 GTL links .so.6 (ROCm 6).
+- CINES GPU tips judged irrelevant for sma (user agreed): HSA_XNACK/unified memory (hipMalloc, discrete mode),
+  hugepages (no craype-hugepages module), HSA_ENABLE_SDMA (copies outside timers), MPICH IPC/NIC policy (1 rank),
+  OMP pinning (host backends serial). Possibly relevant, NOT checked (user: later): on MI300 a 1-GPU job gets the
+  whole node; the driver's 24 cores may not be on the socket of the APU HIP uses as device 0 (--gpu-bind=closest;
+  the CINES doc contradicts itself about gpu-bind).
+- GENOA (CPU) jobs can wait hours when GENOA is full (2026-12-12: 534/538 nodes allocated, start estimate +4 h)
+  while MI300 has idle nodes. With the user's OK, concretize ran on MI300 instead:
+  `export SMA_SBATCH_CPU="--constraint=MI300 --gpus-per-node=1 --cpus-per-task=24"` (cmd-line options override
+  cpu.slurm's #SBATCH lines; bills the whole node for ~1 min). Ask before doing it again.
+
 ## Toolchain (CPE 25.09, checked 2026-12-01)
 - Modules: `cpe/25.09 PrgEnv-gnu gcc-native/14 craype-x86-{trento|genoa} craype-accel-amd-gfx{90a|942}
   rocm/6.4.3 cray-mpich/9.0.1 python/3.12.1 cmake/4.4.3`.

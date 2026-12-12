@@ -69,6 +69,16 @@
 - MI300: a 1-GPU job lands in partition `mi300` and is billed the WHOLE node (4 APUs, 192 cpus) although sbatch
   says SHARED (accepted by the user; runs are labelled `shared`). MI250 1-GCD jobs are really shared (billing 16).
 - Kokkos prints "running kernels for MI300X (discrete GPU) on a MI300A (APU)": expected (discrete mode).
+- 2026-12-12: MI300 rebuilt from main (fe0e441) + branch `adastra-cpe2603` (NOT pushed yet, user's call; name is
+  historical: it stays on cpe/25.09): vendor-neutral GAMG example comment, HF_XET_CACHE in the Adastra env.sh, and a
+  FIX: the Adastra packages.yaml.in header comment contained a placeholder (@X@) -> render stopped with "SMA_X is not
+  set" (bug since 38fdb21, never hit because Adastra was not rebuilt). Symmetry NVIDIA/AMD of the 12-03..12-11 changes
+  checked: template, BACKEND_SPECS, Tacho TPLs, hypre FSAI (HYPRE_USING_ROCSOLVER 1), gpu_support mgr/fsai, drivers.
+  Rebuild = only PETSc (-O3) + drivers + catalogues, GPU job 7.6 min. Petsc catalogue 101/120 (normal).
+  Smoke `sma campaign` poisson64 budget 3 per lib, --no-exclusive, all 9 runs valid: hypre 13.5 / PETSc 6.41 (GAMG
+  Cheb 2) / MueLu 5.45 ms (SA, Chebyshev coarse on GPU). Dirs $SMA_WORK/campaigns/smoke-main-<lib>. Scripts
+  /lus/work/CT2B/cad18545/rbourgeois/{build-mi300.sh,smoke-main-mi300.sh} (current profile; smoke.sh/campaign.sh are stale).
+  MI250 not rebuilt since 12-03 (same profile; needs `sma build` too).
 
 ## Public HF dataset (redesigned 2026-12-10, all asked to me)
 - `moletteremi/solver-market-agentic-database` (CC-BY-4.0), local copy `$SMA_WORK/dataset` (backup of the
