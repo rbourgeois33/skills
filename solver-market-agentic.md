@@ -81,6 +81,19 @@
   MI250 not rebuilt since 12-03 (same profile; needs `sma build` too).
 
 ## Public HF dataset (redesigned 2026-12-10, all asked to me)
+- 2026-12-12/13: MI300A studies of ALL 8 dataset matrices published (user's settings: tol 1e-8, k=0, budget 50,
+  --no-exclusive, claude-opus-5-5 effort medium = same as H100; 3 campaigns in parallel = 1 matrix at a time; expert
+  AMD deck measured in a separate `--no-agent` campaign `mi300-<m>-expert` (as on H100; label "TRUST 1.9.9_beta");
+  push per matrix). Driver script /lus/work/CT2B/cad18545/rbourgeois/hf-studies-mi300.sh (+ .log), campaigns
+  $SMA_WORK/campaigns/mi300-<m>-<lib>. ~14 h wall, mostly Claude usage-limit pauses (sma waits for the reset and
+  resumes; workers exit on idle, no node-hours lost). MI300A is 1.0-1.6x slower than H100 except
+  trust_vef_P0P1_2514909 (MueLu 367 vs 75 ms). Agents beat the AMD expert by 1.6-5.1x.
+- `sma dataset push` used the hf CLI `--include f1 f2 ...`, which huggingface_hub 1.x (Adastra python/3.12.1 = 1.14.0)
+  rejects ("Got unexpected extra arguments"): since f2f42e4 push uses HfApi.upload_folder(allow_patterns,
+  delete_patterns) in $SMA_HF_SETUP's env. Not yet re-checked on Jean Zay's older hub.
+- Adastra HF token: user ran `hf auth login` (python/3.12.1) on 2026-12-12; it wrote ~/.cache/huggingface/token
+  world-readable: chmod 600 it.
+- A driver crash dropped a 3 GB `gpucore.<pid>` in the repo root (cwd of the worker): delete such files; never commit.
 - `moletteremi/solver-market-agentic-database` (CC-BY-4.0), local copy `$SMA_WORK/dataset` (backup of the
   pre-2026-12-10 small files: `$SMA_WORK/dataset-backup-20261210/`). Matrices added by hand; results published with
   **`sma dataset add-study CAMPAIGN_DIR... [--expert DIR:RUN_ID --expert-label TEXT]` then `sma dataset push --yes
