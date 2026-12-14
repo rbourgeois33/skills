@@ -77,6 +77,16 @@
   nvtx_sum,cuda_gpu_kern_sum`), one shared job runs both with lata output then
   `$TRUST_ROOT/exec/lata_tools/bin/compare_lata before/BENCH.lata after/BENCH.lata`.
   Scripts: `/lustre/fsn1/projects/rech/pri/ujq29su/trust-jel-validate/run_{nsys,lata}.sh`.
+- Copying a `tests/GPU/<case>/*_BENCH.data` alone is not enough: some cases read side files (DomainFlowLES needs
+  `Flux_Lu_TS2_G1700_5ms_80oc_10bar` for `Champ_front_tabule_lu`, else "bad dimension : 0"): copy the whole test dir.
+- Matching `solveur_pression AMG` lines with sed/grep: some .data use a TAB after `solveur_pression` (ColdLegMixing):
+  use `grep -P "^\s*solveur_pression\s+AMG"`.
+- Only the opt build exists on Jean Zay (`MonoDir_mpi_opt`, `$exec_opt`); rebuild just the binary inside a shared H100
+  job: `cd MonoDir_mpi_opt/src && $TRUST_MAKE` (~10 min), check the `exec/TRUST_mpi_opt` timestamp afterwards.
+- nvc++ error #980 "ambiguous ?" on `cond ? Nom(...) : (c2 ? " a" : " b")`: nested ternaries mixing `Nom` and
+  `const char*` are ambiguous for nvc++ (g++ accepts them): wrap every branch in `Nom(...)`.
+- Hypre GPU knobs absent from PETSc's options: `HYPRE_SetSpMVUseVendor` (global, read at each SpMV) can be called from
+  Solv_Petsc before `KSPSetUp` under `#if defined(PETSC_HAVE_HYPRE) && defined(HYPRE_USING_GPU)`.
 
 ## Subsection: specific work on jeanzay with trust.
 - H100 configure (in the batch job, not on login):

@@ -171,6 +171,14 @@
 - compil_h100 is ALWAYS full: never use it (user, 2026-12-02); `machines/jean-zay/cpu.slurm` is a shared H100 job.
   GPU nodes are offline: since 2026-12-03 plain `sma build` handles it (bootstrap + fetch on login, concretize
   in cpu.slurm, install in gpu.slurm); no more hand-made sbatch one-liner.
+- If a worker hits its `--time` while requests are pending (e.g. a driver hang), `sma run` stays blocked on them:
+  `sma worker start --campaign DIR --time ...` again and it picks up the queue (hung run reported "timed out after
+  ~930 s", later ones run normally).
+- PETSc GAMG with aijcusparse on H100 can hang at random (driver at 100% GPU, no stderr, killed after ~930 s), on
+  different nodes and matrices; aijkokkos did not: prefer `mat_type: aijkokkos` for H100 GAMG decks.
+- PCHYPRE relax names: `relax_type_all Jacobi` is hypre type 0 = host-only (sma refuses the deck on GPU); type 7
+  (GPU weighted Jacobi) has no PETSc name; on GPU use `l1scaled-Jacobi` (18): its `relax_weight` w acts like Jacobi
+  weight w/2 on zero-row-sum rows (l1 norm ~ 2*diag). `SpMVUseVendor` exists only in native hypre decks.
 - Example decks with a split need the unpreconditioned norm (`TwoNorm: 1` / `ksp_norm_type: unpreconditioned`),
   else the library stops on the preconditioned norm before the true residual meets tol.
 - Branch `agent-tools` (2026-12-01): `sma prepare` projects an incompatible b on a singular A (constant left+right
