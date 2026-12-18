@@ -80,6 +80,23 @@
   /lus/work/CT2B/cad18545/rbourgeois/{build-mi300.sh,smoke-main-mi300.sh} (current profile; smoke.sh/campaign.sh are stale).
   MI250 not rebuilt since 12-03 (same profile; needs `sma build` too).
 
+## Codex agent (2026-12-18, all asked to me; branch `codex` 429758d, pushed, NOT merged)
+- `sma campaign --agent codex` = built-in, same features as Claude (status line, login check, session error,
+  usage-limit wait). **NEVER RUN**: the user has no Codex access. Written from openai/codex sources @951b67c
+  (sparse clone: codex-rs/exec/src/exec_events.rs = JSON events, core/src/exec_policy.rs = rules,
+  protocol/src/error.rs = usage-limit message, login/src/auth/storage_file.rs = auth symlink). The first real
+  run must check: rules honoured with approval never, the real JSONL shape, the usage-limit text.
+- Design: `codex exec --json --ephemeral --skip-git-repo-check --sandbox workspace-write -C DIR`; NO `--add-dir`
+  (in Codex it adds WRITABLE roots). CODEX_HOME per campaign, outside DIR: `$SMA_WORK/codex-home/<name>-<sha8>/`
+  (config.toml + rules/sma.rules rewritten each session, auth.json = symlink to the user's; Codex writes token
+  refreshes through the symlink). Rules: `allow` = outside the sandbox only when EVERY segment is allowed
+  (sma, cd, squeue/sacct | nvidia-smi/rocm-smi); AGENT_FORBIDDEN subcommands `forbidden`.
+- Accepted weakness (user choice over a read-only sandbox): the agent's shell can write the record inside DIR
+  (warned at start, documented). Same prompt for both agents (user choice: comparable results).
+- Dataset: column `agent` (claude|codex|cmd) from the orchestrator.log line; old agent rows -> claude at the next
+  add-study. Card row added in $SMA_WORK/dataset/README.md LOCALLY only, not pushed: add-study refreshes the
+  card from HF first and would drop it -> push the card (when the user asks) before the next add-study.
+
 ## Public HF dataset (redesigned 2026-12-10, all asked to me)
 - 2026-12-12/13: MI300A studies of ALL 8 dataset matrices published (user's settings: tol 1e-8, k=0, budget 50,
   --no-exclusive, claude-opus-5-5 effort medium = same as H100; 3 campaigns in parallel = 1 matrix at a time; expert
